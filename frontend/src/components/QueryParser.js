@@ -1,92 +1,126 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 
-const QueryParser = ({ parsedFilters, onQueryParsed }) => {
+const QueryParser = ({ parsedFilters, onQueryParsed, onClearQuery }) => {
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [parsingStatus, setParsingStatus] = useState(''); // 'idle', 'parsing', 'success'
+
+  // Listen for clear signal from parent
+  useEffect(() => {
+    if (onClearQuery) {
+      clearInput();
+    }
+  }, [onClearQuery]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
     if (!query.trim()) {
       setError('Please enter a query');
       return;
     }
-
     setLoading(true);
     setError('');
+    setParsingStatus('parsing');
     
     try {
-      const response = await axios.post('http://localhost:5000/api/parse-query', {
-        query: query.trim()
-      });
-      
-      // Call the callback to update parent state
+      const response = await axios.post('http://localhost:5000/api/parse-query', { query: query.trim() });
       onQueryParsed(response.data);
+      setParsingStatus('success');
+      
+      // Clear success status after 3 seconds
+      setTimeout(() => setParsingStatus('idle'), 3000);
     } catch (err) {
       console.error('Error parsing query:', err);
-      setError(
-        err.response?.data?.error || 
-        'Failed to parse query. Please try again.'
-      );
+      setError(err.response?.data?.error || 'Failed to parse query. Please try again.');
+      setParsingStatus('idle');
     } finally {
       setLoading(false);
     }
   };
 
+  const clearInput = () => {
+    setQuery('');
+    setError('');
+    setParsingStatus('idle');
+  };
+
   return (
-    <div className="card max-w-6xl mx-auto ">
-      <h2 className="text-2xl font-semibold text-gray-900 mb-4">
-        Smart Query Parser
-      </h2>
-      
-      <p className="text-gray-600 mb-6">
-        Enter your query in natural language, and our AI will convert it into structured filters.
-      </p>
-      
-      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
-        <p className="text-sm text-gray-700">
-          Example: "Fintech startups with company headcount growth between 10-50% and annual revenue over $1M"
-        </p>
-      </div>
-
-      <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-6">
-        <p className="text-sm text-yellow-800">
-          <strong>Tip:</strong> For better contact search results, include at least one company-related filter (Industry, Region, Company Size, etc.) along with people-focused filters.
-        </p>
-      </div>
-
-      <form onSubmit={handleSubmit} className="mb-6">
-        <div className="bg-gray-50 rounded-lg p-6">
-          <input
-            type="text"
-            className="input-field mb-4"
-            placeholder="E.g., Find CFOs in fintech startups with 100-500 employees"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          
-          <button 
-            type="submit" 
-            disabled={loading}
-            className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {loading ? (
-              <div className="flex items-center">
-                <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
-                Parsing...
-              </div>
-            ) : (
-              'Parse Query'
-            )}
-          </button>
+    <div className="card w-full">
+      <form onSubmit={handleSubmit} className="mb-4">
+        <div className="relative">
+          {/* input container styled like reference */}
+          <div className="flex items-center bg-white border border-gray-300 rounded-md shadow-sm overflow-hidden">
+            {/* left icon */}
+            <div className="px-3 py-2">
+              <svg className="w-5 h-5 text-indigo-500" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M5 3l2 4 4 2-4 2-2 4-2-4-4-2 4-2 2-4z" />
+              </svg>
+            </div>
+            {/* input */}
+            <input
+              type="text"
+              className="flex-1 px-2 py-3 outline-none"
+              placeholder="Find senior directors at Google who recently changed jobs..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            {/* clear button */}
+            <button type="button" onClick={clearInput} className="px-3 text-gray-500 hover:text-gray-700">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+            {/* parse query button */}
+            <button 
+              type="submit" 
+              disabled={loading || !query.trim()} 
+              className={`px-4 py-3 text-white font-medium transition-colors ${
+                loading 
+                  ? 'bg-gray-400 cursor-not-allowed' 
+                  : query.trim() 
+                    ? 'bg-blue-600 hover:bg-blue-700' 
+                    : 'bg-gray-400 cursor-not-allowed'
+              }`}
+            >
+              {loading ? (
+                <div className="flex items-center space-x-2">
+                  <svg className="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                  <span>Parsing...</span>
+                </div>
+              ) : (
+                <div className="flex items-center space-x-2">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+              </svg>
+                  <span>Parse Query</span>
+                </div>
+              )}
+            </button>
+          </div>
         </div>
       </form>
 
-      {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-6">
-          {error}
+      {/* Status Messages */}
+      {parsingStatus === 'success' && (
+        <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg mb-4 flex items-center space-x-2">
+          <svg className="w-5 h-5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+          </svg>
+          <span>Query parsed successfully! Filters have been applied.</span>
+        </div>
+      )}
+
+            {error && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-4 flex items-center space-x-2">
+          <svg className="w-5 h-5 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span>{error}</span>
         </div>
       )}
     </div>

@@ -1,93 +1,240 @@
-const express = require('express');
+const express = require("express");
 const router = express.Router();
-const { industry_data } = require('../industry_data');
+const axios = require("axios");
+const config = require("../config");
 
-// Get all filter data
-router.get('/filter-data', (req, res) => {
+// Get all filter data for Crustdata People Discovery API
+router.get("/filter-data", async (req, res) => {
   try {
-    // Use hardcoded regions instead of region_data
-    const regions = [
-      'United States', 'Canada', 'United Kingdom', 'Germany', 'France',
-      'Australia', 'India', 'China', 'Japan', 'Brazil', 'Mexico',
-      'Netherlands', 'Sweden', 'Norway', 'Denmark', 'Finland',
-      'Switzerland', 'Austria', 'Belgium', 'Italy', 'Spain',
-      'Portugal', 'Ireland', 'New Zealand', 'Singapore', 'South Korea',
-      'Israel', 'United Arab Emirates', 'Saudi Arabia', 'South Africa'
-    ];
-    
-    // Get industries from industry_data
-    const industries = Array.isArray(industry_data) ? industry_data.sort() : [
-      'Technology', 'Healthcare', 'Finance', 'Manufacturing', 'Retail',
-      'Education', 'Real Estate', 'Consulting', 'Media', 'Transportation',
-      'Energy', 'Telecommunications', 'Biotechnology', 'Pharmaceuticals'
-    ];
-    
-    // Define other filter options
-    const jobTitles = [
-      'CEO', 'CTO', 'CFO', 'COO', 'VP Engineering', 'VP Sales', 'VP Marketing',
-      'Director of Product', 'Senior Manager', 'Manager', 'Lead Developer',
-      'Software Engineer', 'Data Scientist', 'Product Manager', 'Sales Manager',
-      'VP Operations', 'VP Technology', 'VP Business Development', 'VP Human Resources',
-      'Chief Marketing Officer', 'Chief Technology Officer', 'Chief Financial Officer',
-      'Chief Operating Officer', 'Chief Executive Officer', 'Chief Information Officer'
+    // Define static filter options that are supported by Crustdata API
+    const yearsOfExperience = [
+      "Less than 1 year",
+      "1 to 2 years", 
+      "3 to 5 years",
+      "6 to 10 years",
+      "More than 10 years"
     ];
 
-    const companySizes = [
-      '1-10', '11-50', '51-200', '201-500', '501-1000', '1001-5000',
-      '5001-10000', '10001+'
-    ];
 
-    const revenueRanges = [
-      'Under $1M', '$1M-$10M', '$10M-$50M', '$50M-$100M', '$100M-$500M',
-      '$500M-$1B', '$1B-$5B', '$5B+'
-    ];
 
     const seniorityLevels = [
-      'Entry Level', 'Junior', 'Mid-Level', 'Senior', 'Lead', 'Manager',
-      'Director', 'VP', 'C-Level', 'Executive'
+      "Entry Level",
+      "Junior",
+      "Mid-Level",
+      "Senior",
+      "Lead",
+      "Manager",
+      "Director",
+      "VP",
+      "C-Level",
+      "Executive",
+      "CXO"
     ];
 
-    const yearsRanges = [
-      '0-1 years', '1-3 years', '3-5 years', '5-10 years', '10-15 years',
-      '15-20 years', '20+ years'
-    ];
 
-    const growthRanges = [
-      '0-10%', '10-25%', '25-50%', '50-100%', '100%+'
-    ];
 
-    const departments = [
-      'Engineering', 'Sales', 'Marketing', 'Finance', 'HR', 'Operations',
-      'Product', 'Design', 'Customer Success', 'Legal', 'IT', 'Research & Development'
-    ];
+
+
 
     const booleanOptions = [
-      { label: 'Yes', value: true },
-      { label: 'No', value: false }
+      { label: "Yes", value: true },
+      { label: "No", value: false }
+    ];
+
+
+
+    const yearsAtCurrentCompany = [
+      "Less than 1 year",
+      "1 to 2 years",
+      "3 to 5 years",
+      "6 to 10 years",
+      "More than 10 years"
+    ];
+
+
+
+    const companyHeadcount = [
+      "Self-employed",
+      "1-10",
+      "11-50",
+      "51-200",
+      "201-500",
+      "501-1,000",
+      "1,001-5,000",
+      "5,001-10,000",
+      "10,001+"
+    ];
+
+    // Get dynamic data from Crustdata autocomplete API
+    let regions = [];
+    let industries = [];
+    let jobTitles = [];
+    let companies = [];
+    let countries = [];
+    let skills = [];
+
+    try {
+      // Get regions from autocomplete API
+      const regionsResponse = await axios.get('https://api.crustdata.com/screener/linkedin_filter/autocomplete', {
+        params: {
+          filter_type: 'region',
+          query: '',
+          count: 50
+        },
+        headers: {
+          'Authorization': `Token ${config.crustdataApiKey}`,
+          'Content-Type': 'application/json'
+        }
+      });
+      regions = regionsResponse.data.results || regionsResponse.data.suggestions || [];
+    } catch (error) {
+      console.error('Error fetching regions:', error.message);
+      // Fallback to basic regions if API fails
+      regions = [
+        "San Francisco Bay Area",
+        "New York City Metropolitan Area", 
+        "Seattle Metropolitan Area",
+        "Los Angeles Metropolitan Area",
+        "Chicago Metropolitan Area",
+        "Boston Metropolitan Area",
+        "Austin Metropolitan Area",
+        "Denver Metropolitan Area",
+        "Atlanta Metropolitan Area",
+        "Dallas-Fort Worth Metropolitan Area"
+      ];
+    }
+
+    try {
+      // Get industries from autocomplete API
+      const industriesResponse = await axios.get('https://api.crustdata.com/screener/linkedin_filter/autocomplete', {
+        params: {
+          filter_type: 'industry',
+          query: '',
+          count: 50
+        },
+        headers: {
+          'Authorization': `Token ${config.crustdataApiKey}`,
+          'Content-Type': 'application/json'
+        }
+      });
+      industries = industriesResponse.data.results || industriesResponse.data.suggestions || [];
+    } catch (error) {
+      console.error('Error fetching industries:', error.message);
+      // Fallback to basic industries if API fails
+      industries = [
+        "Technology",
+        "Financial Services",
+        "Healthcare",
+        "Manufacturing",
+        "E-commerce",
+        "Entertainment",
+        "Consulting",
+        "Education",
+        "Real Estate",
+        "Transportation"
+      ];
+    }
+
+    try {
+      // Get job titles from autocomplete API
+      const titlesResponse = await axios.get('https://api.crustdata.com/screener/linkedin_filter/autocomplete', {
+        params: {
+          filter_type: 'title',
+          query: '',
+          count: 50
+        },
+        headers: {
+          'Authorization': `Token ${config.crustdataApiKey}`,
+          'Content-Type': 'application/json'
+        }
+      });
+      jobTitles = titlesResponse.data.results || titlesResponse.data.suggestions || [];
+    } catch (error) {
+      console.error('Error fetching job titles:', error.message);
+      // Fallback to basic titles if API fails
+      jobTitles = [
+        "CEO",
+        "CTO", 
+        "CFO",
+        "VP",
+        "Director",
+        "Manager",
+        "Software Engineer",
+        "Product Manager",
+        "Sales Manager",
+        "Marketing Manager"
+      ];
+    }
+
+    // For companies, countries, and skills, we'll use static data since they're not in the supported filter types
+    companies = [
+      "Google",
+      "Microsoft",
+      "Apple",
+      "Amazon",
+      "Meta",
+      "Netflix",
+      "Stripe",
+      "Airbnb",
+      "Uber",
+      "Lyft"
+    ];
+
+    countries = [
+      "United States",
+      "Canada",
+      "United Kingdom",
+      "Germany",
+      "France",
+      "Netherlands",
+      "Sweden",
+      "Switzerland",
+      "Australia",
+      "Japan"
+    ];
+
+    skills = [
+      "JavaScript",
+      "React",
+      "Node.js",
+      "Python",
+      "Java",
+      "C++",
+      "C#",
+      "Go",
+      "Rust",
+      "TypeScript"
     ];
 
     const filterData = {
-      jobTitles,
+      // Core Person Fields
       industries,
-      regions: regions, // Use the hardcoded regions
-      companySizes,
-      revenueRanges,
+      regions,
+      skills,
+      companies,
+      countries,
+      
+      // Experience Summary Fields
+      yearsOfExperience,
+      booleanOptions,
+      
+      // Current Employers Fields
       seniorityLevels,
-      yearsRanges,
-      growthRanges,
-      departments,
-      booleanOptions
+      jobTitles,
+      
+      // New filters
+      companyHeadcount
     };
 
     res.json({
       success: true,
-      data: filterData
+      data: filterData,
     });
   } catch (error) {
-    console.error('Error fetching filter data:', error);
+    console.error("Error fetching filter data:", error);
     res.status(500).json({
       success: false,
-      error: 'Failed to fetch filter data'
+      error: "Failed to fetch filter data",
     });
   }
 });

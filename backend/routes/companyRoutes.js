@@ -2,215 +2,466 @@ const express = require("express");
 const router = express.Router();
 const axios = require("axios");
 const config = require("../config");
-const { industry_data } = require("../industry_data");
-const { region_data } = require("../region_data");
-const { mapKeywords } = require("../utils/keywordsMap");
 
 /**
- * Find companies based on structured filters
+ * Find companies using Crustdata Company Search API
  * POST /api/find-companies
  */
 router.post("/find-companies", async (req, res) => {
-  // Declare requestBody at the top level so it's accessible in both try and catch blocks
-  let requestBody = {};
-
   try {
     const { filters, page = 1 } = req.body;
+    
+    console.log("Company search filters:", JSON.stringify(filters, null, 2));
 
-    if (!filters || !Array.isArray(filters) || filters.length === 0) {
-      return res.status(400).json({ error: "At least one filter is required" });
+    // Transform filters to Crustdata format
+    const crustdataFilters = buildCompanyFilters(filters);
+
+    // Ensure we have at least one filter
+    if (crustdataFilters.length === 0) {
+      return res.status(400).json({
+        success: false,
+        error: "At least one filter is required",
+        companies: [],
+        total_display_count: 0
+      });
+    }
+
+    // Prepare request payload for Crustdata Company Search API
+    const requestPayload = {
+      filters: crustdataFilters,
+      page: Math.min(Math.max(page, 1), 65) // Ensure page is between 1-65
+    };
+
+    console.log("Crustdata Company Search API request payload:", JSON.stringify(requestPayload, null, 2));
+
+    // Call Crustdata Company Search API
+    const response = await axios.post('https://api.crustdata.com/screener/company/search', requestPayload, {
+      headers: {
+        'Authorization': `Token ${config.crustdataApiKey}`,
+        'Content-Type': 'application/json'
+      },
+      timeout: 30000
+    });
+
+    console.log("Crustdata Company Search API response received");
+
+    // Check if we got any companies
+    const companies = response.data.companies || [];
+    const totalCount = response.data.total_display_count || 0;
+    
+    if (companies.length === 0) {
+      return res.json({
+        success: true,
+        companies: [],
+        total_display_count: 0,
+        message: "No Results Found. Try Clearing Some Filters? Results matching this query could not be displayed. Please try refining your search or clearing some of your filters."
+      });
+    }
+
+    // Return the response in the expected format
+    res.json({
+      success: true,
+      companies: companies,
+      total_display_count: totalCount
+    });
+
+  } catch (error) {
+    console.error("Error calling Crustdata Company Search API:", error.response?.data || error.message);
+    console.error("Full error object:", error);
+    
+    // Check if it's a validation error from Crustdata API
+    if (error.response?.data?.non_field_errors) {
+      const errorMessage = error.response.data.non_field_errors[0];
+      
+      // Extract specific filter errors and provide user-friendly messages
+      if (errorMessage.includes("No mapping found for INDUSTRY")) {
+        return res.status(400).json({
+          success: false,
+          error: "Invalid industry filter. Please select a valid industry from the dropdown.",
+          details: "The selected industry is not recognized by our search system. Please try a different industry option.",
+          companies: [],
+          total_display_count: 0
+        });
+      }
+      
+      if (errorMessage.includes("No mapping found for REGION")) {
+        return res.status(400).json({
+          success: false,
+          error: "Invalid region filter. Please select a valid region from the dropdown.",
+          details: "The selected region is not recognized by our search system. Please try a different region option.",
+          companies: [],
+          total_display_count: 0
+        });
+      }
+      
+      if (errorMessage.includes("No mapping found for ACCOUNT_ACTIVITIES")) {
+        return res.status(400).json({
+          success: false,
+          error: "Invalid account activities filter.",
+          details: "Please select from: 'Senior leadership changes in last 3 months' or 'Funding events in past 12 months'",
+          companies: [],
+          total_display_count: 0
+        });
+      }
+      
+      if (errorMessage.includes("No mapping found for JOB_OPPORTUNITIES")) {
+        return res.status(400).json({
+          success: false,
+          error: "Invalid job opportunities filter.",
+          details: "Please select from: 'Hiring on Linkedin'",
+          companies: [],
+          total_display_count: 0
+        });
+      }
+      
+      return res.status(400).json({
+        success: false,
+        error: "Invalid search filters",
+        details: errorMessage,
+        companies: [],
+        total_display_count: 0
+      });
     }
     
-    // No pre-processing of filters needed
-
-    // Map industry and keyword values to their Crustdata equivalents
-    const mappedFilters = filters.map((filter) => {
-      const mappedFilter = { ...filter };
-
-      // Apply appropriate mapping based on filter type
-      if (filter.filter_type === "INDUSTRY" && Array.isArray(filter.value)) {
-        // Match industries directly from industry_data.js
-        mappedFilter.value = filter.value.map(industry => {
-          if (!industry) return industry;
-          
-          // Find exact match (case-insensitive)
-          const exactMatch = industry_data.find(ind => 
-            ind.toLowerCase() === industry.toLowerCase()
-          );
-          
-          if (exactMatch) {
-            console.log(`Found exact industry match: "${industry}" → "${exactMatch}"`);
-            return exactMatch;
-          }
-          
-          // If no exact match, find partial match
-          const partialMatch = industry_data.find(ind => 
-            ind.toLowerCase().includes(industry.toLowerCase())
-          );
-          
-          if (partialMatch) {
-            console.log(`Found partial industry match: "${industry}" → "${partialMatch}"`);
-            return partialMatch;
-          }
-          
-          console.log(`No industry match found for: "${industry}", using as is`);
-          return industry;
-        });
-      } else if (
-        filter.filter_type === "KEYWORD" &&
-        Array.isArray(filter.value)
-      ) {
-        const mappedValues = mapKeywords(filter.value);
-        // Crustdata only allows one keyword, so take just the first one
-        if (mappedValues.length > 0) {
-          mappedFilter.value = [mappedValues[0]];
-          console.log(
-            `Keyword mapping (limited to first): ${JSON.stringify(
-              filter.value
-            )} → ${JSON.stringify(mappedFilter.value)}`
-          );
-        } else {
-          mappedFilter.value = [];
-          console.log(`Keyword mapping: No valid keywords found`);
-        }
-      } else if (
-        filter.filter_type === "REGION" &&
-        Array.isArray(filter.value)
-      ) {
-        // Use the regionNames if available, as they should be in the correct format
-        if (req.body.regionNames && req.body.regionNames.length > 0) {
-          mappedFilter.value = req.body.regionNames;
-          console.log('Using regionNames for REGION filter:', req.body.regionNames);
-        } else {
-          // If no regionNames, use the filter value directly
-          mappedFilter.value = filter.value;
-          console.log('Using direct filter value for REGION:', filter.value);
-        }
-      }
-
-      return mappedFilter;
+    // Check for "Failed to parse search query" error
+    if (error.response?.data?.error && error.response.data.error.includes("Failed to parse search query")) {
+      return res.status(400).json({
+        success: false,
+        error: "No Results Found. Try Clearing Some Filters?",
+        details: "Results matching this query could not be displayed. Please try refining your search or clearing some of your filters.",
+        companies: [],
+        total_display_count: 0
+      });
+    }
+    
+    // Check for other specific error types
+    if (error.response?.status === 401) {
+      return res.status(401).json({
+        success: false,
+        error: "Authentication failed",
+        details: "Please check your API credentials and try again.",
+        companies: [],
+        total_display_count: 0
+      });
+    }
+    
+    if (error.response?.status === 429) {
+      return res.status(429).json({
+        success: false,
+        error: "Rate limit exceeded",
+        details: "Too many requests. Please wait a moment and try again.",
+        companies: [],
+        total_display_count: 0
+      });
+    }
+    
+    // Return detailed error response for debugging
+    res.status(500).json({
+      success: false,
+      error: "Search API error",
+      details: error.response?.data?.error || error.response?.data?.message || error.message || "Unknown error occurred",
+      debug_info: {
+        status: error.response?.status,
+        statusText: error.response?.statusText,
+        url: error.config?.url,
+        method: error.config?.method
+      },
+      companies: [],
+      total_display_count: 0
     });
+  }
+});
 
-    // Filter out people-specific filters that are not valid for company search
-    const validCompanyFilters = mappedFilters.filter(filter => {
-      const validCompanyFilterTypes = [
-        'COMPANY_HEADCOUNT',
-        'REGION', 
-        'INDUSTRY',
-        'NUM_OF_FOLLOWERS',
-        'DEPARTMENT_HEADCOUNT_GROWTH',
-        'FORTUNE',
-        'TECHNOLOGIES_USED',
-        'COMPANY_HEADCOUNT_GROWTH',
-        'ANNUAL_REVENUE',
-        'DEPARTMENT_HEADCOUNT',
-        'ACCOUNT_ACTIVITIES',
-        'JOB_OPPORTUNITIES',
-        'KEYWORD'
-      ];
+/**
+ * Build Crustdata API filters for company search using the correct format
+ */
+function buildCompanyFilters(filters) {
+  console.log('Building company filters with input:', JSON.stringify(filters, null, 2));
+  
+  const crustdataFilters = [];
+  
+  // Helper function to add text filter
+  const addTextFilter = (filterType, type, value) => {
+    if (value && (Array.isArray(value) ? value.length > 0 : value !== '')) {
+      const filterValue = Array.isArray(value) ? value : [value];
+      const filter = {
+        filter_type: filterType,
+        type: type,
+        value: filterValue
+      };
+      console.log("Adding company text filter:", filter);
+      crustdataFilters.push(filter);
+    }
+  };
+
+  // Helper function to add range filter
+  const addRangeFilter = (filterType, min, max, subFilter = null) => {
+    if (min !== undefined && max !== undefined) {
+      const filter = {
+        filter_type: filterType,
+        type: "between",
+        value: { min: min, max: max }
+      };
       
-      const isValid = validCompanyFilterTypes.includes(filter.filter_type);
-      if (!isValid) {
-        console.log(`Filtering out people-specific filter: ${filter.filter_type} (not valid for company search)`);
-      } else {
-        console.log(`Using company filter: ${filter.filter_type}`);
+      if (subFilter) {
+        filter.sub_filter = subFilter;
       }
-      return isValid;
-    });
+      
+      console.log("Adding company range filter:", filter);
+      crustdataFilters.push(filter);
+    }
+  };
 
-    console.log(`Total filters received: ${mappedFilters.length}, Valid company filters: ${validCompanyFilters.length}`);
+  // Helper function to add boolean filter
+  const addBooleanFilter = (filterType) => {
+    const filter = {
+      filter_type: filterType
+    };
+    console.log("Adding company boolean filter:", filter);
+    crustdataFilters.push(filter);
+  };
 
-    // Prepare request body
-    requestBody = {
-      filters: validCompanyFilters,
-      page,
-      page_size: 10, // Specify page size to ensure consistent pagination
+  // Map filters to Crustdata Company Search API format
+  
+  // COMPANY_HEADCOUNT - Text filter
+  if (filters.company_size && filters.company_size.length > 0) {
+    addTextFilter("COMPANY_HEADCOUNT", "in", filters.company_size);
+  }
+  
+  // REGION - Text filter
+  if (filters.region && filters.region.length > 0) {
+    addTextFilter("REGION", "in", filters.region);
+  }
+  
+  // INDUSTRY - Text filter
+  if (filters.industry && filters.industry.length > 0) {
+    addTextFilter("INDUSTRY", "in", filters.industry);
+  }
+  
+  // ANNUAL_REVENUE - Range filter
+  if (filters.annual_revenue) {
+    if (typeof filters.annual_revenue === 'object' && filters.annual_revenue.min && filters.annual_revenue.max) {
+      addRangeFilter("ANNUAL_REVENUE", filters.annual_revenue.min, filters.annual_revenue.max, "USD");
+    } else if (Array.isArray(filters.annual_revenue) && filters.annual_revenue.length > 0) {
+      // Handle predefined revenue ranges
+      const revenueMap = {
+        "under_1m": { min: 0, max: 1 },
+        "1m_to_10m": { min: 1, max: 10 },
+        "10m_to_100m": { min: 10, max: 100 },
+        "100m_to_1b": { min: 100, max: 1000 },
+        "over_1b": { min: 1000, max: 10000 }
+      };
+      
+      const firstRevenue = filters.annual_revenue[0];
+      if (revenueMap[firstRevenue]) {
+        const { min, max } = revenueMap[firstRevenue];
+        addRangeFilter("ANNUAL_REVENUE", min, max, "USD");
+      }
+    }
+  }
+
+  // COMPANY_HEADCOUNT_GROWTH - Range filter
+  if (filters.company_headcount_growth && filters.company_headcount_growth.min !== undefined && filters.company_headcount_growth.max !== undefined) {
+    addRangeFilter("COMPANY_HEADCOUNT_GROWTH", filters.company_headcount_growth.min, filters.company_headcount_growth.max);
+  }
+
+  // DEPARTMENT_HEADCOUNT - Range filter with sub_filter
+  if (filters.department_headcount && filters.department_headcount.min !== undefined && filters.department_headcount.max !== undefined) {
+    addRangeFilter("DEPARTMENT_HEADCOUNT", filters.department_headcount.min, filters.department_headcount.max, filters.department_headcount.sub_filter);
+  }
+  
+  // ACCOUNT_ACTIVITIES - Text filter (with validation)
+  if (filters.account_activities && filters.account_activities.length > 0) {
+    // Only allow valid ACCOUNT_ACTIVITIES values
+    const validAccountActivities = [
+      "Senior leadership changes in last 3 months",
+      "Funding events in past 12 months"
+    ];
+    const filteredActivities = filters.account_activities.filter(activity => 
+      validAccountActivities.includes(activity)
+    );
+    if (filteredActivities.length > 0) {
+      addTextFilter("ACCOUNT_ACTIVITIES", "in", filteredActivities);
+    }
+  }
+  
+  // JOB_OPPORTUNITIES - Text filter (with validation)
+  if (filters.job_opportunities && filters.job_opportunities.length > 0) {
+    // Only allow valid JOB_OPPORTUNITIES values
+    const validJobOpportunities = [
+      "Hiring on Linkedin"
+    ];
+    const filteredOpportunities = filters.job_opportunities.filter(opportunity => 
+      validJobOpportunities.includes(opportunity)
+    );
+    if (filteredOpportunities.length > 0) {
+      addTextFilter("JOB_OPPORTUNITIES", "in", filteredOpportunities);
+    }
+  }
+  
+  // KEYWORD - Text filter (single keyword)
+  if (filters.keyword) {
+    addTextFilter("KEYWORD", "in", [filters.keyword]);
+  }
+  
+  // Legacy filter mapping for backward compatibility
+  if (filters.INDUSTRY && filters.INDUSTRY.length > 0) {
+    addTextFilter("INDUSTRY", "in", filters.INDUSTRY);
+  }
+  
+  if (filters.REGION && filters.REGION.length > 0) {
+    addTextFilter("REGION", "in", filters.REGION);
+  }
+  
+  if (filters.COMPANY_HEADCOUNT && filters.COMPANY_HEADCOUNT.length > 0) {
+    addTextFilter("COMPANY_HEADCOUNT", "in", filters.COMPANY_HEADCOUNT);
+  }
+  
+  if (filters.ANNUAL_REVENUE && filters.ANNUAL_REVENUE.length > 0) {
+    // Handle legacy annual revenue format
+    const revenueMap = {
+      "under_1m": { min: 0, max: 1 },
+      "1m_to_10m": { min: 1, max: 10 },
+      "10m_to_100m": { min: 10, max: 100 },
+      "100m_to_1b": { min: 100, max: 1000 },
+      "over_1b": { min: 1000, max: 10000 }
     };
     
-    // No additional region mapping needed
-
-    console.log(
-      "Sending request to Crustdata API:",
-      JSON.stringify(requestBody, null, 2)
-    );
-
-    // Call Crustdata API with retry logic
-    let response;
-    let retryCount = 0;
-    const maxRetries = 2;
-
-    while (retryCount <= maxRetries) {
-      try {
-        response = await axios.post(
-          "https://api.crustdata.com/screener/company/search",
-          requestBody,
-          {
-            headers: {
-              Authorization: `Bearer ${config.crustdataApiKey}`,
-              "Content-Type": "application/json",
-            },
-            timeout: 30000,
-          }
-        );
-        break; // Success, exit the retry loop
-      } catch (apiError) {
-        retryCount++;
-        if (retryCount > maxRetries) {
-          throw apiError; // Max retries reached, rethrow the error
-        }
-        console.log(
-          `API call failed, retrying (${retryCount}/${maxRetries})...`
-        );
-        await new Promise((resolve) => setTimeout(resolve, 1000)); // Wait 1 second before retry
-      }
+    const firstRevenue = Array.isArray(filters.ANNUAL_REVENUE) ? filters.ANNUAL_REVENUE[0] : filters.ANNUAL_REVENUE;
+    if (revenueMap[firstRevenue]) {
+      const { min, max } = revenueMap[firstRevenue];
+      addRangeFilter("ANNUAL_REVENUE", min, max, "USD");
     }
+  }
 
-    // Extract companies and total count
-    const companies = response.data.companies || response.data.results || [];
-    const total_count =
-      response.data.total_count ||
-      response.data.total_display_count ||
-      companies.length;
+  console.log('Final company filters:', JSON.stringify(crustdataFilters, null, 2));
+  return crustdataFilters;
+}
 
-    // Return the companies data with pagination info
-    res.json({
-      companies: companies,
-      total_count: total_count,
-      page: page,
-    });
-  } catch (error) {
-    console.error(
-      "Error from Crustdata:",
-      error.response?.data || error.message
-    );
+/**
+ * Get autocomplete suggestions for company search
+ * GET /api/company-autocomplete
+ */
+router.get("/company-autocomplete", async (req, res) => {
+  try {
+    const { filter_type, query, count = 10 } = req.query;
 
-    // Make a clean copy of the request body for logging
-    const safeRequestBody = { ...requestBody };
+    console.log("Company autocomplete request:", { filter_type, query, count });
 
-    // Handle specific error cases
-    if (error.response?.data?.error === "Failed to parse search query") {
-      // This often happens with pagination when there are no more results
+    // Map our filter types to Crustdata API filter types
+    const crustdataFilterTypeMap = {
+      "industry": "INDUSTRY",
+      "region": "REGION",
+      "company_name": "COMPANY_NAME"
+    };
+
+    const crustdataFilterType = crustdataFilterTypeMap[filter_type];
+    
+    if (!crustdataFilterType) {
+      console.log("Unsupported company filter type:", filter_type);
       return res.json({
-        companies: [],
-        total_count: 0,
-        page: req.body.page || 1,
-        error: "No more results available",
+        success: true,
+        suggestions: [],
+        count: 0
       });
     }
 
-    // Handle other API errors
-    if (error.response && error.response.data) {
-      return res.status(error.response.status || 500).json({
-        error: "Error from Crustdata API",
-        details: error.response.data,
-        sentRequest: safeRequestBody,
-      });
-    }
+    // Call Crustdata company autocomplete API
+    const response = await axios.get('https://api.crustdata.com/screener/linkedin_filter/autocomplete', {
+      params: {
+        filter_type: crustdataFilterType,
+        query: query || '',
+        count: Math.min(count, 50)
+      },
+      headers: {
+        'Authorization': `Token ${config.crustdataApiKey}`,
+        'Content-Type': 'application/json'
+      },
+      timeout: 10000
+    });
 
-    return res.status(500).json({
-      error: "Server error finding companies",
-      message: error.message,
-      sentRequest: safeRequestBody,
+    console.log("Crustdata company autocomplete response:", response.data);
+
+    const suggestions = response.data.results || response.data.suggestions || [];
+    
+    res.json({
+      success: true,
+      suggestions: suggestions,
+      count: suggestions.length
+    });
+
+  } catch (error) {
+    console.error("Error in company-autocomplete:", error.response?.data || error.message);
+    
+    // Provide fallback static suggestions when API fails
+    let fallbackSuggestions = [];
+    const { filter_type, query } = req.query; // Get from request query
+    
+    if (filter_type === 'industry') {
+      fallbackSuggestions = [
+        "Technology",
+        "Financial Services",
+        "Healthcare",
+        "Manufacturing",
+        "Entertainment",
+        "Consulting",
+        "Education",
+        "Real Estate",
+        "Transportation",
+        "Software Development",
+        "Internet",
+        "Information Technology and Services",
+        "Computer Software",
+        "Marketing and Advertising",
+        "Retail",
+        "Banking",
+        "Insurance",
+        "Telecommunications",
+        "Energy",
+        "Media"
+      ].filter(item => item.toLowerCase().includes((query || '').toLowerCase()));
+    } else if (filter_type === 'region') {
+      fallbackSuggestions = [
+        "San Francisco Bay Area",
+        "New York City Metropolitan Area",
+        "Seattle Metropolitan Area",
+        "Los Angeles Metropolitan Area",
+        "Chicago Metropolitan Area",
+        "Boston Metropolitan Area",
+        "Austin Metropolitan Area",
+        "Denver Metropolitan Area",
+        "Atlanta Metropolitan Area",
+        "Dallas-Fort Worth Metropolitan Area",
+        "United States",
+        "California",
+        "Texas",
+        "New York",
+        "Washington"
+      ].filter(item => item.toLowerCase().includes((query || '').toLowerCase()));
+    } else if (filter_type === 'company_name') {
+      fallbackSuggestions = [
+        "Google",
+        "Microsoft",
+        "Apple",
+        "Amazon",
+        "Meta",
+        "Netflix",
+        "Stripe",
+        "Airbnb",
+        "Uber",
+        "Lyft",
+        "Salesforce",
+        "Adobe",
+        "Oracle",
+        "IBM",
+        "Intel"
+      ].filter(item => item.toLowerCase().includes((query || '').toLowerCase()));
+    }
+    
+    res.json({
+      success: true,
+      suggestions: fallbackSuggestions,
+      count: fallbackSuggestions.length
     });
   }
 });

@@ -3,8 +3,8 @@ const cors = require("cors");
 const config = require("./config");
 const queryRoutes = require("./routes/queryRoutes");
 const companyRoutes = require("./routes/companyRoutes");
-const contactRoutes = require("./routes/contactRoutes");
 const filterRoutes = require("./routes/filterRoutes");
+const peopleRoutes = require("./routes/peopleRoutes");
 
 const app = express();
 
@@ -15,8 +15,8 @@ app.use(express.json());
 // Routes
 app.use("/api", queryRoutes);
 app.use("/api", companyRoutes);
-app.use("/api", contactRoutes);
 app.use("/api", filterRoutes);
+app.use("/api", peopleRoutes);
 
 // Basic route for testing
 app.get("/", (req, res) => {

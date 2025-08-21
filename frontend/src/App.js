@@ -1,23 +1,60 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import QueryParser from "./components/QueryParser";
-import Sidebar from "./components/Sidebar";
+import CompanySidebar from "./components/CompanySidebar";
+import PeopleSidebar from "./components/PeopleSidebar";
 import CompanyResults from "./components/CompanyResults";
+import PeopleResults from "./components/PeopleResults";
 
 function App() {
   // Simple state for filters
   const [parsedFilters, setParsedFilters] = useState(null);
   const [sidebarFilters, setSidebarFilters] = useState({});
+  const [activeTab, setActiveTab] = useState("companies"); // "companies" or "people"
+  const [forcePeopleSkeleton, setForcePeopleSkeleton] = useState(false);
+  const [filterData, setFilterData] = useState(null);
+  const [clearQuerySignal, setClearQuerySignal] = useState(false);
 
+  // Function to handle tab switching - clears all filters and prevents automatic API calls
+  const handleTabSwitch = (newTab) => {
+    // Clear all filters and parsed data when switching tabs
+    setParsedFilters(null);
+    setSidebarFilters({});
+    setClearQuerySignal(true);
+    setActiveTab(newTab);
 
+    // Reset clear query signal after a short delay
+    setTimeout(() => {
+      setClearQuerySignal(false);
+    }, 100);
+  };
+
+  // Fetch filter data on component mount
+  useEffect(() => {
+    const fetchFilterData = async () => {
+      try {
+        console.log("Fetching filter data...");
+        const response = await fetch("/api/filter-data");
+        const data = await response.json();
+        console.log("Filter data response:", data);
+        if (data.success) {
+          setFilterData(data.data);
+          console.log("Filter data set:", data.data);
+        }
+      } catch (error) {
+        console.error("Error fetching filter data:", error);
+      }
+    };
+    fetchFilterData();
+  }, []);
 
   // Function to update filters from query parser
   const updateFromQuery = (filters) => {
     console.log("Raw filters received from backend:", filters);
-    
+
     // Ensure boolean filters have default values
     const processedFilters = {
       ...filters,
-      _source: 'query_parser', // Add flag to indicate source
+      _source: "query_parser", // Add flag to indicate source
       JOB_OPPORTUNITIES:
         filters.JOB_OPPORTUNITIES !== undefined
           ? filters.JOB_OPPORTUNITIES
@@ -35,407 +72,395 @@ function App() {
     };
 
     console.log("Processed filters:", processedFilters);
-    
+
     setParsedFilters(processedFilters);
-    
-    // Convert parsed filters to sidebar format - ensure exact matching
-    const sidebarState = {
-      jobTitles: [],
-      industries: [],
-      regions: [],
-      companySizes: [],
-      revenueRanges: [],
-      seniorityLevels: [],
-      yearsRanges: [],
-      growthRanges: [],
-      departments: [],
-      departmentSizes: [],
-      specializations: [],
-      accountActivities: [],
-      currentCompany: null,
-      yearsAtCompany: [],
-      yearsInPosition: [],
-      jobOpportunities: [],
-      recentlyChanged: null,
-      linkedinPosted: null,
-      inTheNews: null,
-    };
-    
-    // Map parsed filters to sidebar format with exact matching
-    if (processedFilters.CURRENT_TITLE) {
-      sidebarState.jobTitles = Array.isArray(processedFilters.CURRENT_TITLE)
-        ? processedFilters.CURRENT_TITLE
-        : [processedFilters.CURRENT_TITLE];
-    }
-    
-    if (processedFilters.INDUSTRY) {
-      sidebarState.industries = Array.isArray(processedFilters.INDUSTRY)
-        ? processedFilters.INDUSTRY
-        : [processedFilters.INDUSTRY];
-    }
-    
-    if (processedFilters.REGION) {
-      sidebarState.regions = Array.isArray(processedFilters.REGION)
-        ? processedFilters.REGION
-        : [processedFilters.REGION];
-    }
-    
-    if (processedFilters.COMPANY_HEADCOUNT) {
-      // Handle different formats of company headcount
-      let companySize = processedFilters.COMPANY_HEADCOUNT;
+
+    // Convert parsed filters to sidebar format based on active tab
+    const sidebarState =
+      activeTab === "companies"
+        ? {
+            // Company-specific fields
+            industry: [],
+            region: [],
+            company_size: [],
+            // Don't initialize annual_revenue, account_activities, job_opportunities - only add when they have values
+          }
+        : {
+            // People-specific fields
+            current_employers_name: [],
+            current_employers_title: [],
+            current_employers_company_industries: [],
+            current_employers_seniority_level: [],
+            region: [],
+            skills: [],
+            years_of_experience: [],
+            recently_changed_jobs: null,
+            tags: [],
+          };
+
+    // Map parsed filters to sidebar format based on active tab
+    if (activeTab === "companies") {
+      // Company filters mapping
+      if (processedFilters.INDUSTRY) {
+        sidebarState.industry = Array.isArray(processedFilters.INDUSTRY)
+          ? processedFilters.INDUSTRY
+          : [processedFilters.INDUSTRY];
+      }
+
+      if (processedFilters.REGION) {
+        sidebarState.region = Array.isArray(processedFilters.REGION)
+          ? processedFilters.REGION
+          : [processedFilters.REGION];
+      }
+
       if (
-        typeof companySize === "object" &&
-        companySize.min &&
-        companySize.max
+        processedFilters.COMPANY_HEADCOUNT &&
+        processedFilters.COMPANY_HEADCOUNT !== null &&
+        processedFilters.COMPANY_HEADCOUNT !== undefined &&
+        (Array.isArray(processedFilters.COMPANY_HEADCOUNT)
+          ? processedFilters.COMPANY_HEADCOUNT.length > 0
+          : processedFilters.COMPANY_HEADCOUNT !== "")
       ) {
-        companySize = `${companySize.min}-${companySize.max}`;
-      }
-      sidebarState.companySizes = Array.isArray(companySize)
-        ? companySize
-        : [companySize];
-    }
-    
-    if (processedFilters.ANNUAL_REVENUE) {
-      // Handle different formats of annual revenue
-      let revenue = processedFilters.ANNUAL_REVENUE;
-      if (typeof revenue === "object" && revenue.min && revenue.max) {
-        revenue = `$${revenue.min}M-$${revenue.max}M`;
-      }
-      sidebarState.revenueRanges = Array.isArray(revenue) ? revenue : [revenue];
-    }
-    
-    if (processedFilters.SENIORITY_LEVEL) {
-      sidebarState.seniorityLevels = Array.isArray(
-        processedFilters.SENIORITY_LEVEL
-      )
-        ? processedFilters.SENIORITY_LEVEL
-        : [processedFilters.SENIORITY_LEVEL];
-    }
-    
-    if (processedFilters.YEARS_OF_EXPERIENCE) {
-      // Handle different formats of years
-      let years = processedFilters.YEARS_OF_EXPERIENCE;
-      if (typeof years === "object" && years.min && years.max) {
-        years = `${years.min}-${years.max} years`;
-      }
-      sidebarState.yearsRanges = Array.isArray(years) ? years : [years];
-    }
-    
-    if (processedFilters.YEARS_AT_CURRENT_COMPANY) {
-      let yearsAtCompany = processedFilters.YEARS_AT_CURRENT_COMPANY;
-      if (
-        typeof yearsAtCompany === "object" &&
-        yearsAtCompany.min &&
-        yearsAtCompany.max
-      ) {
-        yearsAtCompany = `${yearsAtCompany.min}-${yearsAtCompany.max} years`;
-      }
-      sidebarState.yearsAtCompany = Array.isArray(yearsAtCompany)
-        ? yearsAtCompany
-        : [yearsAtCompany];
-    }
-    
-    if (processedFilters.YEARS_IN_CURRENT_POSITION) {
-      let yearsInPosition = processedFilters.YEARS_IN_CURRENT_POSITION;
-      if (
-        typeof yearsInPosition === "object" &&
-        yearsInPosition.min &&
-        yearsInPosition.max
-      ) {
-        yearsInPosition = `${yearsInPosition.min}-${yearsInPosition.max} years`;
-      }
-      sidebarState.yearsInPosition = Array.isArray(yearsInPosition)
-        ? yearsInPosition
-        : [yearsInPosition];
-    }
-    
-    if (processedFilters.COMPANY_HEADCOUNT_GROWTH) {
-      // Handle different formats of growth
-      let growth = processedFilters.COMPANY_HEADCOUNT_GROWTH;
-      if (typeof growth === "object" && growth.min && growth.max) {
-        growth = `${growth.min}-${growth.max}%`;
-      }
-      sidebarState.growthRanges = Array.isArray(growth) ? growth : [growth];
-    }
-    
-    if (processedFilters.DEPARTMENT_HEADCOUNT) {
-      // Handle department headcount
-      if (
-        typeof processedFilters.DEPARTMENT_HEADCOUNT === "object" &&
-        processedFilters.DEPARTMENT_HEADCOUNT.sub_filter
-      ) {
-        sidebarState.departments = [
-          processedFilters.DEPARTMENT_HEADCOUNT.sub_filter,
-        ];
-        // Also handle the size range if available
+        let companySize = processedFilters.COMPANY_HEADCOUNT;
         if (
-          processedFilters.DEPARTMENT_HEADCOUNT.min &&
-          processedFilters.DEPARTMENT_HEADCOUNT.max
+          typeof companySize === "object" &&
+          companySize.min &&
+          companySize.max
         ) {
-          sidebarState.departmentSizes = [
-            `${processedFilters.DEPARTMENT_HEADCOUNT.min}-${processedFilters.DEPARTMENT_HEADCOUNT.max}`,
-          ];
+          companySize = `${companySize.min}-${companySize.max}`;
         }
-      } else {
-        sidebarState.departments = Array.isArray(
-          processedFilters.DEPARTMENT_HEADCOUNT
+        sidebarState.company_size = Array.isArray(companySize)
+          ? companySize
+          : [companySize];
+      }
+
+      if (
+        processedFilters.ANNUAL_REVENUE &&
+        processedFilters.ANNUAL_REVENUE !== null &&
+        processedFilters.ANNUAL_REVENUE !== undefined
+      ) {
+        let revenue = processedFilters.ANNUAL_REVENUE;
+        if (typeof revenue === "object" && revenue.min && revenue.max) {
+          revenue = `$${revenue.min}M-$${revenue.max}M`;
+        }
+        // Only add if revenue has a meaningful value (not null, undefined, or empty)
+        if (
+          revenue &&
+          revenue !== null &&
+          revenue !== undefined &&
+          (Array.isArray(revenue) ? revenue.length > 0 : revenue !== "")
+        ) {
+          sidebarState.annual_revenue = Array.isArray(revenue)
+            ? revenue
+            : [revenue];
+        }
+      }
+
+      if (
+        processedFilters.ACCOUNT_ACTIVITIES &&
+        processedFilters.ACCOUNT_ACTIVITIES !== null &&
+        processedFilters.ACCOUNT_ACTIVITIES !== undefined &&
+        (Array.isArray(processedFilters.ACCOUNT_ACTIVITIES)
+          ? processedFilters.ACCOUNT_ACTIVITIES.length > 0
+          : processedFilters.ACCOUNT_ACTIVITIES !== "")
+      ) {
+        sidebarState.account_activities = Array.isArray(
+          processedFilters.ACCOUNT_ACTIVITIES
         )
-          ? processedFilters.DEPARTMENT_HEADCOUNT
-          : [processedFilters.DEPARTMENT_HEADCOUNT];
+          ? processedFilters.ACCOUNT_ACTIVITIES
+          : [processedFilters.ACCOUNT_ACTIVITIES];
+      }
+
+      if (
+        processedFilters.JOB_OPPORTUNITIES &&
+        processedFilters.JOB_OPPORTUNITIES !== null &&
+        processedFilters.JOB_OPPORTUNITIES !== undefined &&
+        (Array.isArray(processedFilters.JOB_OPPORTUNITIES)
+          ? processedFilters.JOB_OPPORTUNITIES.length > 0
+          : processedFilters.JOB_OPPORTUNITIES !== "")
+      ) {
+        sidebarState.job_opportunities = Array.isArray(
+          processedFilters.JOB_OPPORTUNITIES
+        )
+          ? processedFilters.JOB_OPPORTUNITIES
+          : [processedFilters.JOB_OPPORTUNITIES];
+      }
+
+      // Add mapping for COMPANY_HEADCOUNT_GROWTH
+      if (
+        processedFilters.COMPANY_HEADCOUNT_GROWTH &&
+        processedFilters.COMPANY_HEADCOUNT_GROWTH !== null &&
+        processedFilters.COMPANY_HEADCOUNT_GROWTH !== undefined
+      ) {
+        sidebarState.company_headcount_growth = processedFilters.COMPANY_HEADCOUNT_GROWTH;
+      }
+
+      // Add mapping for DEPARTMENT_HEADCOUNT
+      if (
+        processedFilters.DEPARTMENT_HEADCOUNT &&
+        processedFilters.DEPARTMENT_HEADCOUNT !== null &&
+        processedFilters.DEPARTMENT_HEADCOUNT !== undefined
+      ) {
+        sidebarState.department_headcount = processedFilters.DEPARTMENT_HEADCOUNT;
+      }
+    } else {
+      // People filters mapping
+      if (processedFilters.CURRENT_TITLE) {
+        sidebarState.current_employers_title = Array.isArray(
+          processedFilters.CURRENT_TITLE
+        )
+          ? processedFilters.CURRENT_TITLE
+          : [processedFilters.CURRENT_TITLE];
+      }
+
+      if (processedFilters.INDUSTRY) {
+        sidebarState.current_employers_company_industries = Array.isArray(
+          processedFilters.INDUSTRY
+        )
+          ? processedFilters.INDUSTRY
+          : [processedFilters.INDUSTRY];
+      }
+
+      if (processedFilters.REGION) {
+        sidebarState.region = Array.isArray(processedFilters.REGION)
+          ? processedFilters.REGION
+          : [processedFilters.REGION];
+      }
+
+      if (processedFilters.SENIORITY_LEVEL) {
+        sidebarState.current_employers_seniority_level = Array.isArray(
+          processedFilters.SENIORITY_LEVEL
+        )
+          ? processedFilters.SENIORITY_LEVEL
+          : [processedFilters.SENIORITY_LEVEL];
+      }
+
+      if (processedFilters.YEARS_OF_EXPERIENCE) {
+        let years = processedFilters.YEARS_OF_EXPERIENCE;
+        if (typeof years === "object" && years.min && years.max) {
+          years = `${years.min}-${years.max} years`;
+        }
+        sidebarState.years_of_experience = Array.isArray(years)
+          ? years
+          : [years];
+      }
+
+      if (processedFilters.TAGS) {
+        const actualSkills = processedFilters.TAGS.filter(
+          (tag) =>
+            !["B2B", "B2C", "SaaS", "fintech", "healthtech", "AI/ML"].includes(
+              tag
+            )
+        );
+        if (actualSkills.length > 0) {
+          sidebarState.skills = Array.isArray(actualSkills)
+            ? actualSkills
+            : [actualSkills];
+        }
+      }
+
+      if (processedFilters.CURRENT_COMPANY) {
+        sidebarState.current_employers_name = Array.isArray(
+          processedFilters.CURRENT_COMPANY
+        )
+          ? processedFilters.CURRENT_COMPANY
+          : [processedFilters.CURRENT_COMPANY];
+      }
+
+      // Add mapping for TAGS (B2B, SaaS, AI/ML should show as tags, not skills)
+      if (processedFilters.TAGS) {
+        const businessTags = processedFilters.TAGS.filter((tag) =>
+          ["B2B", "B2C", "SaaS", "fintech", "healthtech", "AI/ML"].includes(tag)
+        );
+        if (businessTags.length > 0) {
+          sidebarState.tags = Array.isArray(businessTags)
+            ? businessTags
+            : [businessTags];
+        }
+      }
+
+      if (processedFilters.recently_changed_jobs === true) {
+        sidebarState.recently_changed_jobs = true;
+      } else if (processedFilters.RECENTLY_CHANGED_JOBS === true) {
+        // Fallback to legacy field name
+        sidebarState.recently_changed_jobs = true;
+      } else {
+        sidebarState.recently_changed_jobs = false;
       }
     }
-    
-    if (processedFilters.TAGS) {
-      sidebarState.specializations = Array.isArray(processedFilters.TAGS)
-        ? processedFilters.TAGS
-        : [processedFilters.TAGS];
-    }
-    
-    if (processedFilters.ACCOUNT_ACTIVITIES) {
-      sidebarState.accountActivities = Array.isArray(
-        processedFilters.ACCOUNT_ACTIVITIES
-      )
-        ? processedFilters.ACCOUNT_ACTIVITIES
-        : [processedFilters.ACCOUNT_ACTIVITIES];
-    }
-    
-    if (processedFilters.CURRENT_COMPANY) {
-      sidebarState.currentCompany = Array.isArray(
-        processedFilters.CURRENT_COMPANY
-      )
-        ? processedFilters.CURRENT_COMPANY[0]
-        : processedFilters.CURRENT_COMPANY;
-    }
-    
-    if (processedFilters.JOB_OPPORTUNITIES !== undefined) {
-      sidebarState.jobOpportunities = Array.isArray(processedFilters.JOB_OPPORTUNITIES) 
-        ? processedFilters.JOB_OPPORTUNITIES 
-        : [processedFilters.JOB_OPPORTUNITIES];
-    } else {
-      sidebarState.jobOpportunities = []; // Don't set default false
-    }
-    
-    if (processedFilters.RECENTLY_CHANGED_JOBS !== undefined) {
-      sidebarState.recentlyChanged = processedFilters.RECENTLY_CHANGED_JOBS;
-    } else {
-      sidebarState.recentlyChanged = null; // Don't set default false
-    }
-    
-    if (processedFilters.POSTED_ON_LINKEDIN !== undefined) {
-      sidebarState.linkedinPosted = processedFilters.POSTED_ON_LINKEDIN;
-    } else {
-      sidebarState.linkedinPosted = null; // Don't set default false
-    }
-    
-    if (processedFilters.IN_THE_NEWS !== undefined) {
-      sidebarState.inTheNews = processedFilters.IN_THE_NEWS;
-    } else {
-      sidebarState.inTheNews = null; // Don't set default false
-    }
-    
+
     setSidebarFilters(sidebarState);
   };
 
   // Function to update filters from sidebar
   const updateFromSidebar = (newSidebarFilters) => {
+    console.log("Sidebar filters received:", newSidebarFilters);
+    console.log("Sidebar filters keys:", Object.keys(newSidebarFilters));
     setSidebarFilters(newSidebarFilters);
-    
-    // Convert sidebar filters back to parsed format - ensure exact matching
+
+    // Convert sidebar filters back to parsed format based on active tab
     const newParsedFilters = parsedFilters ? { ...parsedFilters } : {};
-    
+
     // Add a flag to indicate this came from sidebar
-    newParsedFilters._source = 'sidebar';
-    
-    // Map sidebar filters back to parsed format with exact matching
-    if (newSidebarFilters.jobTitles && newSidebarFilters.jobTitles.length > 0) {
-      newParsedFilters.CURRENT_TITLE = newSidebarFilters.jobTitles;
-    } else {
-      delete newParsedFilters.CURRENT_TITLE;
-    }
-    
-    if (
-      newSidebarFilters.industries &&
-      newSidebarFilters.industries.length > 0
-    ) {
-      newParsedFilters.INDUSTRY = newSidebarFilters.industries;
-    } else {
-      delete newParsedFilters.INDUSTRY;
-    }
-    
-    if (newSidebarFilters.regions && newSidebarFilters.regions.length > 0) {
-      newParsedFilters.REGION = newSidebarFilters.regions;
-    } else {
-      delete newParsedFilters.REGION;
-    }
-    
-    if (
-      newSidebarFilters.companySizes &&
-      newSidebarFilters.companySizes.length > 0
-    ) {
-      newParsedFilters.COMPANY_HEADCOUNT = newSidebarFilters.companySizes;
-    } else {
-      delete newParsedFilters.COMPANY_HEADCOUNT;
-    }
-    
-    if (
-      newSidebarFilters.revenueRanges &&
-      newSidebarFilters.revenueRanges.length > 0
-    ) {
-      newParsedFilters.ANNUAL_REVENUE = newSidebarFilters.revenueRanges;
-    } else {
-      delete newParsedFilters.ANNUAL_REVENUE;
-    }
-    
-    if (
-      newSidebarFilters.seniorityLevels &&
-      newSidebarFilters.seniorityLevels.length > 0
-    ) {
-      newParsedFilters.SENIORITY_LEVEL = newSidebarFilters.seniorityLevels;
-    } else {
-      delete newParsedFilters.SENIORITY_LEVEL;
-    }
-    
-    if (
-      newSidebarFilters.yearsRanges &&
-      newSidebarFilters.yearsRanges.length > 0
-    ) {
-      newParsedFilters.YEARS_OF_EXPERIENCE = newSidebarFilters.yearsRanges;
-    } else {
-      delete newParsedFilters.YEARS_OF_EXPERIENCE;
-    }
-    
-    if (
-      newSidebarFilters.yearsAtCompany &&
-      newSidebarFilters.yearsAtCompany.length > 0
-    ) {
-      newParsedFilters.YEARS_AT_CURRENT_COMPANY =
-        newSidebarFilters.yearsAtCompany;
-    } else {
-      delete newParsedFilters.YEARS_AT_CURRENT_COMPANY;
-    }
-    
-    if (
-      newSidebarFilters.yearsInPosition &&
-      newSidebarFilters.yearsInPosition.length > 0
-    ) {
-      newParsedFilters.YEARS_IN_CURRENT_POSITION =
-        newSidebarFilters.yearsInPosition;
-    } else {
-      delete newParsedFilters.YEARS_IN_CURRENT_POSITION;
-    }
-    
-    if (
-      newSidebarFilters.growthRanges &&
-      newSidebarFilters.growthRanges.length > 0
-    ) {
-      newParsedFilters.COMPANY_HEADCOUNT_GROWTH =
-        newSidebarFilters.growthRanges;
-    } else {
-      delete newParsedFilters.COMPANY_HEADCOUNT_GROWTH;
-    }
-    
-    if (
-      newSidebarFilters.departments &&
-      newSidebarFilters.departments.length > 0
-    ) {
-      newParsedFilters.DEPARTMENT_HEADCOUNT = newSidebarFilters.departments;
-    } else {
-      delete newParsedFilters.DEPARTMENT_HEADCOUNT;
-    }
-    
-    if (
-      newSidebarFilters.departmentSizes &&
-      newSidebarFilters.departmentSizes.length > 0
-    ) {
-      // Convert departmentSizes back to DEPARTMENT_HEADCOUNT format
-      const deptSize = newSidebarFilters.departmentSizes[0];
-      if (deptSize && deptSize.includes("-")) {
-        const [min, max] = deptSize.split("-");
-        newParsedFilters.DEPARTMENT_HEADCOUNT = {
-          min: parseInt(min),
-          max: parseInt(max),
-          sub_filter: newSidebarFilters.departments?.[0] || "Engineering",
-        };
+    newParsedFilters._source = "sidebar";
+
+    if (activeTab === "companies") {
+      // Map company sidebar filters back to parsed format
+      if (newSidebarFilters.industry && newSidebarFilters.industry.length > 0) {
+        newParsedFilters.INDUSTRY = newSidebarFilters.industry;
+      } else {
+        delete newParsedFilters.INDUSTRY;
+      }
+
+      if (newSidebarFilters.region && newSidebarFilters.region.length > 0) {
+        newParsedFilters.REGION = newSidebarFilters.region;
+      } else {
+        delete newParsedFilters.REGION;
+      }
+
+      if (
+        newSidebarFilters.company_size &&
+        newSidebarFilters.company_size.length > 0
+      ) {
+        newParsedFilters.COMPANY_HEADCOUNT = newSidebarFilters.company_size;
+      } else {
+        delete newParsedFilters.COMPANY_HEADCOUNT;
+      }
+
+      if (
+        newSidebarFilters.annual_revenue &&
+        newSidebarFilters.annual_revenue.length > 0
+      ) {
+        newParsedFilters.ANNUAL_REVENUE = newSidebarFilters.annual_revenue;
+      } else {
+        delete newParsedFilters.ANNUAL_REVENUE;
+      }
+
+      if (
+        newSidebarFilters.account_activities &&
+        newSidebarFilters.account_activities.length > 0
+      ) {
+        newParsedFilters.ACCOUNT_ACTIVITIES =
+          newSidebarFilters.account_activities;
+      } else {
+        delete newParsedFilters.ACCOUNT_ACTIVITIES;
+      }
+
+      if (
+        newSidebarFilters.job_opportunities &&
+        newSidebarFilters.job_opportunities.length > 0
+      ) {
+        newParsedFilters.JOB_OPPORTUNITIES =
+          newSidebarFilters.job_opportunities;
+      } else {
+        delete newParsedFilters.JOB_OPPORTUNITIES;
+      }
+
+      // Add mapping for COMPANY_HEADCOUNT_GROWTH
+      if (newSidebarFilters.company_headcount_growth) {
+        newParsedFilters.COMPANY_HEADCOUNT_GROWTH = newSidebarFilters.company_headcount_growth;
+      } else {
+        delete newParsedFilters.COMPANY_HEADCOUNT_GROWTH;
+      }
+
+      // Add mapping for DEPARTMENT_HEADCOUNT
+      if (newSidebarFilters.department_headcount) {
+        newParsedFilters.DEPARTMENT_HEADCOUNT = newSidebarFilters.department_headcount;
+      } else {
+        delete newParsedFilters.DEPARTMENT_HEADCOUNT;
       }
     } else {
-      delete newParsedFilters.DEPARTMENT_HEADCOUNT;
+      // Map people sidebar filters back to parsed format
+      if (
+        newSidebarFilters.current_employers_name &&
+        newSidebarFilters.current_employers_name.length > 0
+      ) {
+        newParsedFilters.CURRENT_COMPANY =
+          newSidebarFilters.current_employers_name;
+      } else {
+        delete newParsedFilters.CURRENT_COMPANY;
+      }
+
+      if (
+        newSidebarFilters.current_employers_company_industries &&
+        newSidebarFilters.current_employers_company_industries.length > 0
+      ) {
+        newParsedFilters.INDUSTRY =
+          newSidebarFilters.current_employers_company_industries;
+      } else {
+        delete newParsedFilters.INDUSTRY;
+      }
+
+      if (newSidebarFilters.region && newSidebarFilters.region.length > 0) {
+        newParsedFilters.REGION = newSidebarFilters.region;
+      } else {
+        delete newParsedFilters.REGION;
+      }
+
+      if (
+        newSidebarFilters.current_employers_seniority_level &&
+        newSidebarFilters.current_employers_seniority_level.length > 0
+      ) {
+        newParsedFilters.SENIORITY_LEVEL =
+          newSidebarFilters.current_employers_seniority_level;
+      } else {
+        delete newParsedFilters.SENIORITY_LEVEL;
+      }
+
+      if (
+        newSidebarFilters.years_of_experience &&
+        newSidebarFilters.years_of_experience.length > 0
+      ) {
+        newParsedFilters.YEARS_OF_EXPERIENCE =
+          newSidebarFilters.years_of_experience;
+      } else {
+        delete newParsedFilters.YEARS_OF_EXPERIENCE;
+      }
+
+      if (newSidebarFilters.skills && newSidebarFilters.skills.length > 0) {
+        newParsedFilters.skills = newSidebarFilters.skills;
+      } else {
+        delete newParsedFilters.skills;
+      }
+
+      if (newSidebarFilters.recently_changed_jobs === true) {
+        newParsedFilters.RECENTLY_CHANGED_JOBS = true;
+      } else {
+        newParsedFilters.RECENTLY_CHANGED_JOBS = false;
+      }
+
+      if (
+        newSidebarFilters.current_employers_title &&
+        newSidebarFilters.current_employers_title.length > 0
+      ) {
+        newParsedFilters.CURRENT_TITLE =
+          newSidebarFilters.current_employers_title;
+      } else {
+        delete newParsedFilters.CURRENT_TITLE;
+      }
+
+      if (newSidebarFilters.tags && newSidebarFilters.tags.length > 0) {
+        newParsedFilters.TAGS = newSidebarFilters.tags;
+      } else {
+        delete newParsedFilters.TAGS;
+      }
     }
-    
-    if (
-      newSidebarFilters.departmentGrowthRanges &&
-      newSidebarFilters.departmentGrowthRanges.length > 0
-    ) {
-      newParsedFilters.DEPARTMENT_HEADCOUNT_GROWTH = {
-        min: newSidebarFilters.departmentGrowthRanges[0] || 0,
-        max: newSidebarFilters.departmentGrowthRanges[1] || 200,
-        sub_filter: newSidebarFilters.departments?.[0] || "Engineering",
-      };
-    } else {
-      delete newParsedFilters.DEPARTMENT_HEADCOUNT_GROWTH;
-    }
-    
-    if (
-      newSidebarFilters.specializations &&
-      newSidebarFilters.specializations.length > 0
-    ) {
-      newParsedFilters.TAGS = newSidebarFilters.specializations;
-    } else {
-      delete newParsedFilters.TAGS;
-    }
-    
-    if (
-      newSidebarFilters.accountActivities &&
-      newSidebarFilters.accountActivities.length > 0
-    ) {
-      newParsedFilters.ACCOUNT_ACTIVITIES = newSidebarFilters.accountActivities;
-    } else {
-      delete newParsedFilters.ACCOUNT_ACTIVITIES;
-    }
-    
-    if (newSidebarFilters.currentCompany) {
-      newParsedFilters.CURRENT_COMPANY = newSidebarFilters.currentCompany;
-    } else {
-      delete newParsedFilters.CURRENT_COMPANY;
-    }
-    
-    if (
-      newSidebarFilters.jobOpportunities !== undefined &&
-      newSidebarFilters.jobOpportunities && newSidebarFilters.jobOpportunities.length > 0
-    ) {
-      newParsedFilters.JOB_OPPORTUNITIES = newSidebarFilters.jobOpportunities;
-    } else {
-      delete newParsedFilters.JOB_OPPORTUNITIES;
-    }
-    
-    if (
-      newSidebarFilters.recentlyChanged !== undefined &&
-      newSidebarFilters.recentlyChanged !== null
-    ) {
-      newParsedFilters.RECENTLY_CHANGED_JOBS =
-        newSidebarFilters.recentlyChanged;
-    } else {
-      delete newParsedFilters.RECENTLY_CHANGED_JOBS;
-    }
-    
-    if (
-      newSidebarFilters.linkedinPosted !== undefined &&
-      newSidebarFilters.linkedinPosted !== null
-    ) {
-      newParsedFilters.POSTED_ON_LINKEDIN = newSidebarFilters.linkedinPosted;
-    } else {
-      delete newParsedFilters.POSTED_ON_LINKEDIN;
-    }
-    
-    if (
-      newSidebarFilters.inTheNews !== undefined &&
-      newSidebarFilters.inTheNews !== null
-    ) {
-      newParsedFilters.IN_THE_NEWS = newSidebarFilters.inTheNews;
-    } else {
-      delete newParsedFilters.IN_THE_NEWS;
-    }
-    
+
+    console.log("Mapped parsed filters:", newParsedFilters);
     setParsedFilters(newParsedFilters);
+  };
+
+  const handleClearAll = () => {
+    // trigger skeleton and clear filters
+    setForcePeopleSkeleton(true);
+    setSidebarFilters({});
+    setParsedFilters({});
+    // Clear the query input
+    setClearQuerySignal(true);
+    // Reset the clear signal after a short delay
+    setTimeout(() => setClearQuerySignal(false), 100);
+    // remove skeleton shortly after to allow UI to reset
+    setTimeout(() => setForcePeopleSkeleton(false), 600);
   };
 
   return (
@@ -446,14 +471,79 @@ function App() {
           <div className="flex justify-between items-center h-16">
             <div className="flex items-center space-x-3">
               <div className="w-8 h-8 bg-gradient-to-r from-blue-600 to-indigo-600 rounded-lg flex items-center justify-center">
-                <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                <svg
+                  className="w-5 h-5 text-white"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+                  />
                 </svg>
               </div>
               <h1 className="text-xl font-bold bg-gradient-to-r from-gray-900 to-gray-600 bg-clip-text text-transparent">
                 Lead Generation App
               </h1>
             </div>
+
+            {/* Tab Navigation */}
+            <div className="flex items-center space-x-1 bg-gray-100 rounded-lg p-1">
+              <button
+                onClick={() => handleTabSwitch("companies")}
+                className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                  activeTab === "companies"
+                    ? "bg-white text-blue-600 shadow-sm"
+                    : "text-gray-600 hover:text-gray-900"
+                }`}
+              >
+                <div className="flex items-center space-x-2">
+                  <svg
+                    className="w-4 h-4"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
+                    />
+                  </svg>
+                  <span>Companies</span>
+                </div>
+              </button>
+              <button
+                onClick={() => handleTabSwitch("people")}
+                className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                  activeTab === "people"
+                    ? "bg-white text-blue-600 shadow-sm"
+                    : "text-gray-600 hover:text-gray-900"
+                }`}
+              >
+                <div className="flex items-center space-x-2">
+                  <svg
+                    className="w-4 h-4"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
+                    />
+                  </svg>
+                  <span>People</span>
+                </div>
+              </button>
+            </div>
+
             <div className="flex items-center space-x-4">
               <div className="hidden md:flex items-center space-x-2 text-sm text-gray-500">
                 <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></div>
@@ -464,26 +554,48 @@ function App() {
         </div>
       </header>
 
-      {/* Main Layout with Sidebar */}
+      {/* Main Content */}
       <div className="flex min-h-screen">
-        {/* Sidebar */}
-        <Sidebar 
-          sidebarFilters={sidebarFilters}
-          onSidebarChange={updateFromSidebar}
-        />
-        
+        {/* Sidebar - Render based on active tab */}
+        {activeTab === "companies" ? (
+          <CompanySidebar
+            sidebarFilters={sidebarFilters}
+            onSidebarChange={updateFromSidebar}
+            onClearAll={handleClearAll}
+            filterData={filterData}
+          />
+        ) : (
+          <PeopleSidebar
+            sidebarFilters={sidebarFilters}
+            onSidebarChange={updateFromSidebar}
+            onClearAll={handleClearAll}
+            filterData={filterData}
+          />
+        )}
+
         {/* Main Content */}
         <main className="flex-1 ml-80">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <div className="w-full px-6 py-8">
             <div className="space-y-8">
-              <QueryParser 
+              <QueryParser
                 parsedFilters={parsedFilters}
                 onQueryParsed={updateFromQuery}
+                onClearQuery={clearQuerySignal}
               />
 
-              {/* Show CompanyResults when there are active filters (from sidebar or parsing) */}
+              {/* Show Results based on active tab */}
               {parsedFilters && Object.keys(parsedFilters).length > 0 && (
-                <CompanyResults parsedFilters={parsedFilters} />
+                <>
+                  {activeTab === "companies" && (
+                    <CompanyResults parsedFilters={parsedFilters} />
+                  )}
+                  {activeTab === "people" && (
+                    <PeopleResults
+                      parsedFilters={parsedFilters}
+                      forceSkeleton={forcePeopleSkeleton}
+                    />
+                  )}
+                </>
               )}
             </div>
           </div>
