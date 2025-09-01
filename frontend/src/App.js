@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import QueryParser from "./components/QueryParser";
 import CompanySidebar from "./components/CompanySidebar";
 import PeopleSidebar from "./components/PeopleSidebar";
@@ -14,19 +14,48 @@ function App() {
   const [filterData, setFilterData] = useState(null);
   const [clearQuerySignal, setClearQuerySignal] = useState(false);
 
-  // Function to handle tab switching - clears all filters and prevents automatic API calls
-  const handleTabSwitch = (newTab) => {
-    // Clear all filters and parsed data when switching tabs
-    setParsedFilters(null);
-    setSidebarFilters({});
-    setClearQuerySignal(true);
-    setActiveTab(newTab);
-
-    // Reset clear query signal after a short delay
-    setTimeout(() => {
-      setClearQuerySignal(false);
-    }, 100);
-  };
+  // Function to handle tab switching - preserve results by default
+  const handleTabSwitch = useCallback((newTab, preserveFilters = false, specificFilters = null) => {
+    if (preserveFilters && specificFilters) {
+      // Keep specific filters when switching tabs
+      setActiveTab(newTab);
+      
+      // Apply the specific filters after tab is changed
+      if (newTab === "people") {
+        // Handle people-specific filters
+        const newPeopleFilters = {};
+        
+        // Map company names if provided
+        if (specificFilters.companies && specificFilters.companies.length > 0) {
+          newPeopleFilters.current_employers_name = specificFilters.companies;
+        }
+        
+        // Map specific roles if provided
+        if (specificFilters.roles && specificFilters.roles.length > 0) {
+          newPeopleFilters.current_employers_title = specificFilters.roles;
+        }
+        
+        // Update sidebar filters with the new people-specific filters
+        setSidebarFilters(newPeopleFilters);
+        
+        // Also update parsed filters
+        const newParsedFilters = {
+          _source: "redirect",
+          CURRENT_COMPANY: specificFilters.companies || [],
+          CURRENT_TITLE: specificFilters.roles || []
+        };
+        setParsedFilters(newParsedFilters);
+      }
+    } else {
+      // Just switch tabs without clearing results
+      setActiveTab(newTab);
+    }
+  }, []);
+  
+  // Function to redirect from company to people tab with specific filters
+  const redirectToPeopleTab = useCallback((options) => {
+    handleTabSwitch("people", true, options);
+  }, [handleTabSwitch]);
 
   // Fetch filter data on component mount
   useEffect(() => {
@@ -51,6 +80,16 @@ function App() {
   const updateFromQuery = (filters) => {
     console.log("Raw filters received from backend:", filters);
 
+    // Check if this should be a people search instead of company search
+    const hasSpecificCompany = filters.current_employers_name && filters.current_employers_name.length > 0;
+    const hasJobTitle = filters.current_employers_title && filters.current_employers_title.length > 0;
+    
+    if (hasSpecificCompany && hasJobTitle && activeTab === "companies") {
+      // This is a people search being done in the company tab
+      console.log("Detected people search in company tab - suggesting tab switch");
+      // We'll let the warning be displayed by the QueryParser component
+    }
+
     // Ensure boolean filters have default values
     const processedFilters = {
       ...filters,
@@ -74,6 +113,17 @@ function App() {
     console.log("Processed filters:", processedFilters);
 
     setParsedFilters(processedFilters);
+
+    // For company tab, automatically trigger search after parsing
+    if (activeTab === "companies") {
+      // Add a small delay to ensure state is updated
+      setTimeout(() => {
+        setParsedFilters(prev => ({
+          ...processedFilters,
+          _autoSearch: true // Add flag to trigger automatic search
+        }));
+      }, 100);
+    }
 
     // Convert parsed filters to sidebar format based on active tab
     const sidebarState =
@@ -451,10 +501,10 @@ function App() {
   };
 
   const handleClearAll = () => {
-    // trigger skeleton and clear filters
+    // Clear all filters and results
     setForcePeopleSkeleton(true);
     setSidebarFilters({});
-    setParsedFilters({});
+    setParsedFilters(null);
     // Clear the query input
     setClearQuerySignal(true);
     // Reset the clear signal after a short delay
@@ -587,12 +637,16 @@ function App() {
               {parsedFilters && Object.keys(parsedFilters).length > 0 && (
                 <>
                   {activeTab === "companies" && (
-                    <CompanyResults parsedFilters={parsedFilters} />
+                    <CompanyResults 
+                      parsedFilters={parsedFilters}
+                      onRedirectToPeople={redirectToPeopleTab} 
+                    />
                   )}
                   {activeTab === "people" && (
                     <PeopleResults
                       parsedFilters={parsedFilters}
                       forceSkeleton={forcePeopleSkeleton}
+                      onBackToCompanies={() => handleTabSwitch("companies")}
                     />
                   )}
                 </>

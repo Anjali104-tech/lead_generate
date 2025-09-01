@@ -16,7 +16,12 @@ const CompanySidebar = ({
     accountActivities: false,
     jobOpportunities: false,
     companyHeadcountGrowth: false,
+    departmentHeadcountGrowth: false,
     departmentHeadcount: false,
+    companyType: false,
+    fortune: false,
+    numOfFollowers: false,
+    keyword: false,
   });
 
   const toggleSection = (key) => {
@@ -50,8 +55,18 @@ const CompanySidebar = ({
       {/* Header */}
       <div className="p-6 border-b-2 border-gray-200 flex-shrink-0 bg-gradient-to-r from-blue-50 to-indigo-50">
         <h2 className="text-lg font-bold text-gray-900 flex items-center space-x-2">
-          <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+          <svg
+            className="w-5 h-5 text-blue-600"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
+            />
           </svg>
           <span>Company Filters</span>
         </h2>
@@ -89,8 +104,13 @@ const CompanySidebar = ({
 
             <div className="flex flex-wrap gap-2">
               {Object.entries(sidebarFilters).map(([key, value]) => {
-                if (!value || (Array.isArray(value) && value.length === 0) || value === false) return null;
-                
+                if (
+                  !value ||
+                  (Array.isArray(value) && value.length === 0) ||
+                  value === false
+                )
+                  return null;
+
                 let displayValue = value;
                 if (Array.isArray(value)) {
                   displayValue = value.join(", ");
@@ -234,10 +254,15 @@ const CompanySidebar = ({
           title="Company Headcount Growth"
           isExpanded={expandedSections.companyHeadcountGrowth}
           onToggle={() => toggleSection("companyHeadcountGrowth")}
-          hasActiveFilters={sidebarFilters.company_headcount_growth !== undefined && sidebarFilters.company_headcount_growth !== null}
+          hasActiveFilters={
+            sidebarFilters.company_headcount_growth !== undefined &&
+            sidebarFilters.company_headcount_growth !== null
+          }
         >
           <div className="space-y-3">
-            <div className="text-sm font-medium text-gray-700 mb-2">Growth Percentage Range</div>
+            <div className="text-sm font-medium text-gray-700 mb-2">
+              Growth Percentage Range
+            </div>
             <div className="flex items-center space-x-2">
               <div className="flex-1">
                 <input
@@ -245,10 +270,14 @@ const CompanySidebar = ({
                   placeholder="Min %"
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
                   value={sidebarFilters.company_headcount_growth?.min || ""}
-                  onChange={(e) => updateFilter("company_headcount_growth", {
-                    ...sidebarFilters.company_headcount_growth,
-                    min: e.target.value ? parseInt(e.target.value) : undefined
-                  })}
+                  onChange={(e) =>
+                    updateFilter("company_headcount_growth", {
+                      ...sidebarFilters.company_headcount_growth,
+                      min: e.target.value
+                        ? parseInt(e.target.value)
+                        : undefined,
+                    })
+                  }
                 />
               </div>
               <span className="text-gray-500 text-sm font-medium">to</span>
@@ -258,10 +287,14 @@ const CompanySidebar = ({
                   placeholder="Max %"
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
                   value={sidebarFilters.company_headcount_growth?.max || ""}
-                  onChange={(e) => updateFilter("company_headcount_growth", {
-                    ...sidebarFilters.company_headcount_growth,
-                    max: e.target.value ? parseInt(e.target.value) : undefined
-                  })}
+                  onChange={(e) =>
+                    updateFilter("company_headcount_growth", {
+                      ...sidebarFilters.company_headcount_growth,
+                      max: e.target.value
+                        ? parseInt(e.target.value)
+                        : undefined,
+                    })
+                  }
                 />
               </div>
               <span className="text-gray-500 text-sm font-medium">%</span>
@@ -276,34 +309,73 @@ const CompanySidebar = ({
           title="Department Headcount"
           isExpanded={expandedSections.departmentHeadcount}
           onToggle={() => toggleSection("departmentHeadcount")}
-          hasActiveFilters={sidebarFilters.department_headcount !== undefined && sidebarFilters.department_headcount !== null}
+          hasActiveFilters={
+            sidebarFilters.department_headcount !== undefined &&
+            sidebarFilters.department_headcount !== null
+          }
         >
           <div className="space-y-3">
-            <div className="text-sm font-medium text-gray-700 mb-2">Department & Size</div>
+            <div className="text-sm font-medium text-gray-700 mb-2">
+              Department & Size
+            </div>
             <div className="relative">
               <select
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm appearance-none bg-white"
                 value={sidebarFilters.department_headcount?.sub_filter || ""}
-                onChange={(e) => updateFilter("department_headcount", {
-                  ...sidebarFilters.department_headcount,
-                  sub_filter: e.target.value
-                })}
+                onChange={(e) =>
+                  updateFilter("department_headcount", {
+                    ...sidebarFilters.department_headcount,
+                    sub_filter: e.target.value,
+                  })
+                }
               >
                 <option value="">Select Department</option>
+                <option value="Accounting">Accounting</option>
+                <option value="Administrative">Administrative</option>
+                <option value="Arts and Design">Arts and Design</option>
+                <option value="Business Development">Business Development</option>
+                <option value="Community and Social Services">Community and Social Services</option>
+                <option value="Consulting">Consulting</option>
+                <option value="Education">Education</option>
                 <option value="Engineering">Engineering</option>
-                <option value="Sales">Sales</option>
+                <option value="Entrepreneurship">Entrepreneurship</option>
+                <option value="Finance">Finance</option>
+                <option value="Healthcare Services">Healthcare Services</option>
+                <option value="Human Resources">Human Resources</option>
+                <option value="Information Technology">Information Technology</option>
+                <option value="Legal">Legal</option>
                 <option value="Marketing">Marketing</option>
-                <option value="Product">Product</option>
-                <option value="Design">Design</option>
+                <option value="Media and Communication">Media and Communication</option>
+                <option value="Military and Protective Services">Military and Protective Services</option>
                 <option value="Operations">Operations</option>
+                <option value="Product Management">Product Management</option>
+                <option value="Program and Project Management">Program and Project Management</option>
+                <option value="Purchasing">Purchasing</option>
+                <option value="Quality Assurance">Quality Assurance</option>
+                <option value="Real Estate">Real Estate</option>
+                <option value="Research">Research</option>
+                <option value="Sales">Sales</option>
+                <option value="Customer Success and Support">Customer Success and Support</option>
               </select>
               <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
-                <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                <svg
+                  className="w-4 h-4 text-gray-400"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M19 9l-7 7-7-7"
+                  />
                 </svg>
               </div>
             </div>
-            <div className="text-sm font-medium text-gray-700 mb-2">Employee Count Range</div>
+            <div className="text-sm font-medium text-gray-700 mb-2">
+              Employee Count Range
+            </div>
             <div className="flex items-center space-x-2">
               <div className="flex-1">
                 <input
@@ -311,10 +383,14 @@ const CompanySidebar = ({
                   placeholder="Min employees"
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
                   value={sidebarFilters.department_headcount?.min || ""}
-                  onChange={(e) => updateFilter("department_headcount", {
-                    ...sidebarFilters.department_headcount,
-                    min: e.target.value ? parseInt(e.target.value) : undefined
-                  })}
+                  onChange={(e) =>
+                    updateFilter("department_headcount", {
+                      ...sidebarFilters.department_headcount,
+                      min: e.target.value
+                        ? parseInt(e.target.value)
+                        : undefined,
+                    })
+                  }
                 />
               </div>
               <span className="text-gray-500 text-sm font-medium">to</span>
@@ -324,15 +400,201 @@ const CompanySidebar = ({
                   placeholder="Max employees"
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
                   value={sidebarFilters.department_headcount?.max || ""}
-                  onChange={(e) => updateFilter("department_headcount", {
-                    ...sidebarFilters.department_headcount,
-                    max: e.target.value ? parseInt(e.target.value) : undefined
-                  })}
+                  onChange={(e) =>
+                    updateFilter("department_headcount", {
+                      ...sidebarFilters.department_headcount,
+                      max: e.target.value
+                        ? parseInt(e.target.value)
+                        : undefined,
+                    })
+                  }
                 />
               </div>
             </div>
             <div className="text-xs text-gray-500 mt-1">
               Enter the employee count range for the selected department
+            </div>
+          </div>
+        </FilterSection>
+
+        <FilterSection
+          title="Department Headcount Growth"
+          isExpanded={expandedSections.departmentHeadcountGrowth}
+          onToggle={() => toggleSection("departmentHeadcountGrowth")}
+          hasActiveFilters={
+            sidebarFilters.department_headcount_growth !== undefined &&
+            sidebarFilters.department_headcount_growth !== null
+          }
+        >
+          <div className="space-y-3">
+            <div className="text-sm font-medium text-gray-700 mb-2">
+              Department
+            </div>
+            <div className="relative">
+              <select
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm appearance-none bg-white"
+                value={sidebarFilters.department_headcount_growth?.sub_filter || ""}
+                onChange={(e) =>
+                  updateFilter("department_headcount_growth", {
+                    ...sidebarFilters.department_headcount_growth,
+                    sub_filter: e.target.value,
+                  })
+                }
+              >
+                <option value="">Select Department</option>
+                <option value="Accounting">Accounting</option>
+                <option value="Administrative">Administrative</option>
+                <option value="Engineering">Engineering</option>
+                <option value="Finance">Finance</option>
+                <option value="Human Resources">Human Resources</option>
+                <option value="Information Technology">Information Technology</option>
+                <option value="Marketing">Marketing</option>
+                <option value="Operations">Operations</option>
+                <option value="Product Management">Product Management</option>
+                <option value="Sales">Sales</option>
+              </select>
+              <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
+                <svg
+                  className="w-4 h-4 text-gray-400"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M19 9l-7 7-7-7"
+                  />
+                </svg>
+              </div>
+            </div>
+            <div className="text-sm font-medium text-gray-700 mb-2">
+              Growth Percentage Range
+            </div>
+            <div className="flex items-center space-x-2">
+              <div className="flex-1">
+                <input
+                  type="number"
+                  placeholder="Min %"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                  value={sidebarFilters.department_headcount_growth?.min || ""}
+                  onChange={(e) =>
+                    updateFilter("department_headcount_growth", {
+                      ...sidebarFilters.department_headcount_growth,
+                      min: e.target.value
+                        ? parseInt(e.target.value)
+                        : undefined,
+                    })
+                  }
+                />
+              </div>
+              <span className="text-gray-500 text-sm font-medium">to</span>
+              <div className="flex-1">
+                <input
+                  type="number"
+                  placeholder="Max %"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                  value={sidebarFilters.department_headcount_growth?.max || ""}
+                  onChange={(e) =>
+                    updateFilter("department_headcount_growth", {
+                      ...sidebarFilters.department_headcount_growth,
+                      max: e.target.value
+                        ? parseInt(e.target.value)
+                        : undefined,
+                    })
+                  }
+                />
+              </div>
+              <span className="text-gray-500 text-sm font-medium">%</span>
+            </div>
+            <div className="text-xs text-gray-500 mt-1">
+              Enter the growth percentage range for the selected department
+            </div>
+          </div>
+        </FilterSection>
+
+        <FilterSection
+          title="Company Type"
+          isExpanded={expandedSections.companyType}
+          onToggle={() => toggleSection("companyType")}
+          hasActiveFilters={(sidebarFilters.company_type || []).length > 0}
+        >
+          <MultiSelectDropdown
+            options={[
+              "Public Company",
+              "Privately Held",
+              "Non Profit",
+              "Educational Institution",
+              "Partnership",
+              "Self Employed",
+              "Self Owned",
+              "Government Agency"
+            ]}
+            value={sidebarFilters.company_type || []}
+            onChange={(value) => updateFilter("company_type", value)}
+            placeholder="Select company types..."
+          />
+        </FilterSection>
+
+        <FilterSection
+          title="Fortune Ranking"
+          isExpanded={expandedSections.fortune}
+          onToggle={() => toggleSection("fortune")}
+          hasActiveFilters={(sidebarFilters.fortune || []).length > 0}
+        >
+          <MultiSelectDropdown
+            options={[
+              "Fortune 50", 
+              "Fortune 51-100", 
+              "Fortune 101-250", 
+              "Fortune 251-500"
+            ]}
+            value={sidebarFilters.fortune || []}
+            onChange={(value) => updateFilter("fortune", value)}
+            placeholder="Select fortune ranking..."
+          />
+        </FilterSection>
+
+        <FilterSection
+          title="Number of Followers"
+          isExpanded={expandedSections.numOfFollowers}
+          onToggle={() => toggleSection("numOfFollowers")}
+          hasActiveFilters={(sidebarFilters.num_of_followers || []).length > 0}
+        >
+          <MultiSelectDropdown
+            options={[
+              "1-50", 
+              "51-100", 
+              "101-1000", 
+              "1001-5000", 
+              "5001+"
+            ]}
+            value={sidebarFilters.num_of_followers || []}
+            onChange={(value) => updateFilter("num_of_followers", value)}
+            placeholder="Select follower range..."
+          />
+        </FilterSection>
+
+        <FilterSection
+          title="Keyword Search"
+          isExpanded={expandedSections.keyword}
+          onToggle={() => toggleSection("keyword")}
+          hasActiveFilters={sidebarFilters.keyword && sidebarFilters.keyword.trim().length > 0}
+        >
+          <div className="space-y-3">
+            <div className="text-sm font-medium text-gray-700 mb-2">
+              Search for specific keyword
+            </div>
+            <input
+              type="text"
+              placeholder="Enter keyword..."
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+              value={sidebarFilters.keyword || ""}
+              onChange={(e) => updateFilter("keyword", e.target.value)}
+            />
+            <div className="text-xs text-gray-500 mt-1">
+              Enter a keyword to search across company information
             </div>
           </div>
         </FilterSection>
@@ -346,8 +608,18 @@ const CompanySidebar = ({
           disabled={!hasActiveFilters}
         >
           <div className="flex items-center justify-center space-x-2">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            <svg
+              className="w-4 h-4"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+              />
             </svg>
             <span>Clear All Filters</span>
           </div>

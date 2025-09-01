@@ -24,6 +24,11 @@ router.post("/parse-query", async (req, res) => {
     const systemPrompt = `You are an assistant that converts natural language queries into structured filters for lead generation.
 IMPORTANT: Only extract information that is EXPLICITLY mentioned in the query. Do NOT infer or assume additional information.
 
+CONTEXT AWARENESS:
+- If the query mentions a specific job title (CEO, CTO, CFO, etc.) AND a specific company name, this is likely a PEOPLE search
+- If the query mentions only company types/industries without specific company names, this is likely a COMPANY search
+- If the query mentions both specific companies AND job titles, prioritize the PEOPLE search context
+
 Return valid JSON with the following keys: CURRENT_TITLE, CURRENT_COMPANY, YEARS_OF_EXPERIENCE, INDUSTRY, TAGS, REGION, COMPANY_HEADCOUNT, COMPANY_HEADCOUNT_GROWTH, ANNUAL_REVENUE, DEPARTMENT_HEADCOUNT, DEPARTMENT_HEADCOUNT_GROWTH, ACCOUNT_ACTIVITIES, JOB_OPPORTUNITIES, KEYWORD, YEARS_AT_CURRENT_COMPANY, YEARS_IN_CURRENT_POSITION, SENIORITY_LEVEL, RECENTLY_CHANGED_JOBS, POSTED_ON_LINKEDIN, IN_THE_NEWS.
 
 EXTRACTION RULES:
@@ -344,6 +349,30 @@ Response: {
         RECENTLY_CHANGED_JOBS: false,
       };
 
+      // Context detection: Check if this is a people search (has job title + company) vs company search
+      const hasJobTitle = queryLower.includes("ceo") || queryLower.includes("cto") || queryLower.includes("cfo") || 
+                         queryLower.includes("vp") || queryLower.includes("director") || queryLower.includes("manager") ||
+                         queryLower.includes("engineer") || queryLower.includes("founder");
+      
+      const hasSpecificCompany = queryLower.includes("google") || queryLower.includes("microsoft") || 
+                                queryLower.includes("apple") || queryLower.includes("amazon") ||
+                                queryLower.includes("meta") || queryLower.includes("netflix") ||
+                                queryLower.includes("tesla") || queryLower.includes("spacex");
+      
+      const isPeopleSearch = hasJobTitle && hasSpecificCompany;
+      console.log("Context detection:", { hasJobTitle, hasSpecificCompany, isPeopleSearch });
+      
+      // Debug: Log what we found in the query
+      console.log("Query parsing debug:", {
+        query: query,
+        queryLower: queryLower,
+        foundFood: queryLower.includes("food"),
+        foundBeverage: queryLower.includes("beverage"),
+        foundServices: queryLower.includes("services"),
+        foundGermany: queryLower.includes("germany"),
+        foundCompanies: queryLower.includes("companies")
+      });
+      
       // Simple keyword matching for fallback
       if (
         queryLower.includes("ceo") ||
@@ -441,49 +470,196 @@ Response: {
         parsedFilters.current_employers_name.push("Amazon");
         parsedFilters.CURRENT_COMPANY.push("Amazon"); // Legacy support
       }
+      if (queryLower.includes("meta") || queryLower.includes("facebook")) {
+        parsedFilters.current_employers_name.push("Meta");
+        parsedFilters.CURRENT_COMPANY.push("Meta"); // Legacy support
+      }
+      if (queryLower.includes("netflix")) {
+        parsedFilters.current_employers_name.push("Netflix");
+        parsedFilters.CURRENT_COMPANY.push("Netflix"); // Legacy support
+      }
+      if (queryLower.includes("tesla")) {
+        parsedFilters.current_employers_name.push("Tesla");
+        parsedFilters.CURRENT_COMPANY.push("Tesla"); // Legacy support
+      }
+      if (queryLower.includes("spacex")) {
+        parsedFilters.current_employers_name.push("SpaceX");
+        parsedFilters.CURRENT_COMPANY.push("SpaceX"); // Legacy support
+      }
 
-      // Industry matching
-      if (queryLower.includes("tech") || queryLower.includes("technology")) {
-        parsedFilters.current_employers_company_industries.push("Technology");
-        parsedFilters.INDUSTRY.push("Technology"); // Legacy support
-      }
-      if (queryLower.includes("fintech") || queryLower.includes("finance")) {
-        parsedFilters.current_employers_company_industries.push(
-          "Financial Services"
-        );
-        parsedFilters.INDUSTRY.push("Financial Services"); // Legacy support
-      }
-      if (queryLower.includes("health") || queryLower.includes("healthcare")) {
-        parsedFilters.current_employers_company_industries.push("Healthcare");
-        parsedFilters.INDUSTRY.push("Healthcare"); // Legacy support
-      }
+      // Industry matching - REMOVED HARDCODED VALUES
+      
+      // Extract potential industry keywords from query
+      const industryKeywords = [];
+      
+      // Check for specific industries first (priority order)
+      
+      // 1. SaaS (highest priority for SaaS queries)
       if (queryLower.includes("saas")) {
-        parsedFilters.current_employers_company_industries.push("Software Development");
-        parsedFilters.INDUSTRY.push("Software Development"); // Legacy support
+        industryKeywords.push("saas");
+        industryKeywords.push("software development");
+        industryKeywords.push("technology");
       }
-      // Handle B2B SaaS specifically
-      if (queryLower.includes("b2b") && queryLower.includes("saas")) {
-        parsedFilters.current_employers_company_industries.push("Software Development");
-        parsedFilters.INDUSTRY.push("Software Development"); // Legacy support
+      
+      // 2. Technology/Tech
+      if (queryLower.includes("tech") || queryLower.includes("technology")) {
+        industryKeywords.push("tech");
+        industryKeywords.push("technology");
+        industryKeywords.push("software development");
       }
+      
+      // 3. Fintech/Finance
+      if (queryLower.includes("fintech") || queryLower.includes("finance")) {
+        industryKeywords.push("fintech");
+        industryKeywords.push("financial services");
+      }
+      
+      // 4. Healthcare/Health
+      if (queryLower.includes("health") || queryLower.includes("healthcare")) {
+        industryKeywords.push("health");
+        industryKeywords.push("healthcare");
+      }
+      
+      // 5. Accommodation and Food Services (specific phrase)
+      if (queryLower.includes("accommodation and food services") || queryLower.includes("accommodation & food services")) {
+        industryKeywords.push("accommodation and food services");
+      }
+      
+      // 6. Food and Beverage Services (specific phrase)
+      if (queryLower.includes("food and beverage services") || queryLower.includes("food & beverage services")) {
+        industryKeywords.push("food and beverage services");
+      }
+      
+      // 7. Food + Beverage combination
+      if (queryLower.includes("food") && queryLower.includes("beverage")) {
+        industryKeywords.push("food and beverage");
+        industryKeywords.push("food beverage");
+        industryKeywords.push("food manufacturing");
+      }
+      
+      // 8. F&B abbreviation
+      if (queryLower.includes("f&b") || queryLower.includes("f & b") || queryLower.includes("f and b")) {
+        industryKeywords.push("food and beverage");
+        industryKeywords.push("food beverage");
+        industryKeywords.push("food manufacturing");
+        industryKeywords.push("beverage");
+      }
+      
+      // 9. Food + Services combination
+      if (queryLower.includes("food") && queryLower.includes("services")) {
+        industryKeywords.push("food services");
+        industryKeywords.push("accommodation and food services");
+      }
+      
+      // 10. General food (only if no other specific industry found)
+      if (queryLower.includes("food") && industryKeywords.length === 0) {
+        industryKeywords.push("food");
+        industryKeywords.push("food manufacturing");
+        industryKeywords.push("food and beverage");
+        industryKeywords.push("food services");
+        industryKeywords.push("accommodation and food services");
+        industryKeywords.push("restaurants");
+        industryKeywords.push("beverage");
+        industryKeywords.push("food and beverage retail");
+        industryKeywords.push("catering");
+        industryKeywords.push("hospitality");
+        industryKeywords.push("retail");
+      }
+      
+      // Store keywords for API validation later
+      parsedFilters._industryKeywords = industryKeywords;
+      
+      // Debug: Log what we found
+      console.log("🔍 Keyword extraction debug for query:", query);
+      console.log("Query lower:", queryLower);
+      console.log("Found SaaS:", queryLower.includes("saas"));
+      console.log("Found Tech:", queryLower.includes("tech") || queryLower.includes("technology"));
+      console.log("Found Fintech:", queryLower.includes("fintech") || queryLower.includes("finance"));
+      console.log("Found Health:", queryLower.includes("health") || queryLower.includes("healthcare"));
+      console.log("Found accommodation:", queryLower.includes("accommodation"));
+      console.log("Found food services:", queryLower.includes("food") && queryLower.includes("services"));
+      console.log("Found food and beverage:", queryLower.includes("food") && queryLower.includes("beverage"));
+      console.log("Found F&B:", queryLower.includes("f&b") || queryLower.includes("f & b") || queryLower.includes("f and b"));
+      console.log("Found food:", queryLower.includes("food"));
+      console.log("Found beverage:", queryLower.includes("beverage"));
+      console.log("Industry keywords extracted:", industryKeywords);
 
-      // Region matching
-      if (queryLower.includes("san francisco") || queryLower.includes("sf")) {
-        parsedFilters.region.push("San Francisco Bay Area");
-        parsedFilters.REGION.push("San Francisco Bay Area"); // Legacy support
+      // Region matching - REMOVED HARDCODED VALUES
+      
+      // Extract potential region keywords from query
+      const regionKeywords = [];
+      
+      // Handle countries - order matters! Check specific terms first
+      if (queryLower.includes("russia")) {
+        regionKeywords.push("russia");
+      }
+      if (queryLower.includes("south korea") || queryLower.includes("korea")) {
+        regionKeywords.push("south korea");
+      }
+      if (queryLower.includes("united kingdom") || queryLower.includes("uk") || queryLower.includes("england")) {
+        regionKeywords.push("united kingdom");
+      }
+      if (queryLower.includes("united states") || queryLower.includes("usa") || queryLower.includes("us")) {
+        regionKeywords.push("united states");
+      }
+      if (queryLower.includes("germany")) {
+        regionKeywords.push("germany");
+      }
+      if (queryLower.includes("canada")) {
+        regionKeywords.push("canada");
+      }
+      if (queryLower.includes("australia")) {
+        regionKeywords.push("australia");
+      }
+      if (queryLower.includes("india")) {
+        regionKeywords.push("india");
+      }
+      if (queryLower.includes("singapore")) {
+        regionKeywords.push("singapore");
+      }
+      if (queryLower.includes("china")) {
+        regionKeywords.push("china");
+      }
+      if (queryLower.includes("japan")) {
+        regionKeywords.push("japan");
+      }
+      if (queryLower.includes("france")) {
+        regionKeywords.push("france");
+      }
+      if (queryLower.includes("spain")) {
+        regionKeywords.push("spain");
+      }
+      if (queryLower.includes("italy")) {
+        regionKeywords.push("italy");
+      }
+      if (queryLower.includes("brazil")) {
+        regionKeywords.push("brazil");
+      }
+      if (queryLower.includes("mexico")) {
+        regionKeywords.push("mexico");
+      }
+      
+      // Handle cities/metropolitan areas
+      if (queryLower.includes("san francisco") || queryLower.includes("sf") || queryLower.includes("silicon valley")) {
+        regionKeywords.push("san francisco");
       }
       if (queryLower.includes("new york") || queryLower.includes("nyc")) {
-        parsedFilters.region.push("New York City Metropolitan Area");
-        parsedFilters.REGION.push("New York City Metropolitan Area"); // Legacy support
+        regionKeywords.push("new york");
       }
       if (queryLower.includes("seattle")) {
-        parsedFilters.region.push("Seattle Metropolitan Area");
-        parsedFilters.REGION.push("Seattle Metropolitan Area"); // Legacy support
+        regionKeywords.push("seattle");
       }
       if (queryLower.includes("california")) {
-        parsedFilters.region.push("California");
-        parsedFilters.REGION.push("California"); // Legacy support
+        regionKeywords.push("california");
       }
+      
+      // Store keywords for API validation later
+      parsedFilters._regionKeywords = regionKeywords;
+      
+      // Debug: Log region keywords
+      console.log("Found india:", queryLower.includes("india"));
+      console.log("Found china:", queryLower.includes("china"));
+      console.log("Region keywords extracted:", regionKeywords);
 
       // Experience matching
       if (queryLower.includes("senior")) {
@@ -631,12 +807,215 @@ Response: {
     }
 
     console.log("Parsed filters:", parsedFilters);
+    
+    // Debug: Check if we found any filters
+    const hasIndustry = parsedFilters.INDUSTRY && parsedFilters.INDUSTRY.length > 0;
+    const hasRegion = parsedFilters.REGION && parsedFilters.REGION.length > 0;
+    const hasCompanyFilters = parsedFilters.current_employers_company_industries && parsedFilters.current_employers_company_industries.length > 0;
+    
+    console.log("Filter extraction debug:", {
+      hasIndustry,
+      hasRegion,
+      hasCompanyFilters,
+      industryCount: parsedFilters.INDUSTRY ? parsedFilters.INDUSTRY.length : 0,
+      regionCount: parsedFilters.REGION ? parsedFilters.REGION.length : 0,
+      companyIndustryCount: parsedFilters.current_employers_company_industries ? parsedFilters.current_employers_company_industries.length : 0,
+      industryKeywords: parsedFilters._industryKeywords || [],
+      regionKeywords: parsedFilters._regionKeywords || []
+    });
+
+    console.log("🔍 BEFORE API VALIDATION - Keywords found:");
+    console.log("Industry keywords:", parsedFilters._industryKeywords);
+    console.log("Region keywords:", parsedFilters._regionKeywords);
+
+    // API Validation: Use keywords to find exact industry/region matches
+    try {
+      // Validate industry keywords with API
+      if (parsedFilters._industryKeywords && parsedFilters._industryKeywords.length > 0) {
+        console.log("Validating industry keywords with API:", parsedFilters._industryKeywords);
+        
+        const foundIndustries = new Set(); // Use Set to avoid duplicates
+        
+        for (const keyword of parsedFilters._industryKeywords) {
+          try {
+            console.log(`🔍 Validating industry keyword: "${keyword}"`);
+            
+            const response = await axios.get(
+              "https://api.crustdata.com/screener/linkedin_filter/autocomplete",
+              {
+                params: {
+                  filter_type: "industry",
+                  query: keyword,
+                  count: 15, // Increased to get more results
+                },
+                headers: {
+                  Authorization: `Token ${config.crustdataApiKey}`,
+                  "Content-Type": "application/json",
+                },
+                timeout: 10000,
+              }
+            );
+
+            console.log(`API response for "${keyword}":`, response.data);
+
+            if (response.data && response.data.results && response.data.results.length > 0) {
+              // Use all API results without hardcoded filtering
+              const relevantIndustries = response.data.results;
+              
+              console.log(`🎯 Found ${relevantIndustries.length} industries for "${keyword}":`, relevantIndustries);
+              
+              // Add all industries to the set
+              relevantIndustries.forEach(industry => foundIndustries.add(industry));
+              
+            } else {
+              console.log(`❌ No API results found for industry keyword: "${keyword}"`);
+            }
+          } catch (error) {
+            console.error(`❌ Error validating industry keyword "${keyword}":`, error.message);
+          }
+        }
+        
+        // Convert Set to Array and add to filters
+        if (foundIndustries.size > 0) {
+          const industryArray = Array.from(foundIndustries);
+          console.log(`✅ Final industries found:`, industryArray);
+          
+          // Add to both legacy and new fields
+          if (!parsedFilters.INDUSTRY) parsedFilters.INDUSTRY = [];
+          if (!parsedFilters.current_employers_company_industries) parsedFilters.current_employers_company_industries = [];
+          
+          parsedFilters.INDUSTRY.push(...industryArray);
+          parsedFilters.current_employers_company_industries.push(...industryArray);
+        } else if (parsedFilters._industryKeywords && parsedFilters._industryKeywords.length > 0) {
+          // No fallback - let the API handle all industry validation
+          console.log("⚠️ No API results found for industry keywords:", parsedFilters._industryKeywords);
+          console.log("No fallback industries added - relying on API validation only");
+        }
+      }
+
+      // Validate region keywords with API
+      if (parsedFilters._regionKeywords && parsedFilters._regionKeywords.length > 0) {
+        console.log("Validating region keywords with API:", parsedFilters._regionKeywords);
+        
+        for (const keyword of parsedFilters._regionKeywords) {
+          try {
+            console.log(`🔍 Validating region keyword: "${keyword}"`);
+            
+            const response = await axios.get(
+              "https://api.crustdata.com/screener/linkedin_filter/autocomplete",
+              {
+                params: {
+                  filter_type: "region",
+                  query: keyword,
+                  count: 10,
+                },
+                headers: {
+                  Authorization: `Token ${config.crustdataApiKey}`,
+                  "Content-Type": "application/json",
+                },
+                timeout: 10000,
+              }
+            );
+
+            console.log(`API response for region "${keyword}":`, response.data);
+
+            if (response.data && response.data.results && response.data.results.length > 0) {
+              // Look for exact match first, then best match
+              let bestMatch = response.data.results[0];
+              
+              // Try to find exact match (case insensitive)
+              const exactMatch = response.data.results.find(result => 
+                result.toLowerCase() === keyword.toLowerCase()
+              );
+              
+              if (exactMatch) {
+                bestMatch = exactMatch;
+                console.log(`🎯 Found exact region match: "${exactMatch}"`);
+              } else {
+                // Look for partial match
+                const partialMatch = response.data.results.find(result => 
+                  result.toLowerCase().includes(keyword.toLowerCase()) || 
+                  keyword.toLowerCase().includes(result.toLowerCase())
+                );
+                
+                if (partialMatch) {
+                  bestMatch = partialMatch;
+                  console.log(`🎯 Found partial region match: "${partialMatch}"`);
+                }
+              }
+              
+              console.log(`✅ API validated region: "${keyword}" → "${bestMatch}"`);
+              
+              // Add to both legacy and new fields
+              if (!parsedFilters.REGION) parsedFilters.REGION = [];
+              if (!parsedFilters.region) parsedFilters.region = [];
+              
+              parsedFilters.REGION.push(bestMatch);
+              parsedFilters.region.push(bestMatch);
+              break; // Use first good match
+            } else {
+              console.log(`❌ No API results found for region keyword: "${keyword}"`);
+            }
+          } catch (error) {
+            console.error(`❌ Error validating region keyword "${keyword}":`, error.message);
+          }
+        }
+        
+        // Fallback: If no region found but we have region keywords, use the keyword directly
+        if ((!parsedFilters.REGION || parsedFilters.REGION.length === 0) && 
+            parsedFilters._regionKeywords && parsedFilters._regionKeywords.length > 0) {
+          console.log("⚠️ No API region results found, using keyword directly as fallback");
+          
+          if (!parsedFilters.REGION) parsedFilters.REGION = [];
+          if (!parsedFilters.region) parsedFilters.region = [];
+          
+          // Use the first region keyword as fallback
+          const fallbackRegion = parsedFilters._regionKeywords[0];
+          parsedFilters.REGION.push(fallbackRegion);
+          parsedFilters.region.push(fallbackRegion);
+          
+          console.log(`🔄 Added fallback region: "${fallbackRegion}"`);
+        }
+      }
+    } catch (error) {
+      console.error("Error in API validation:", error);
+      console.log("No fallback industries added - relying on API validation only");
+    }
+
+    console.log("🔍 AFTER API VALIDATION - Final filters:");
+    console.log("INDUSTRY:", parsedFilters.INDUSTRY);
+    console.log("REGION:", parsedFilters.REGION);
+    console.log("current_employers_company_industries:", parsedFilters.current_employers_company_industries);
+    console.log("region:", parsedFilters.region);
 
     // Match industries with API validation
     const matchedIndustries = [];
     if (parsedFilters.INDUSTRY && Array.isArray(parsedFilters.INDUSTRY)) {
       for (const industry of parsedFilters.INDUSTRY) {
         try {
+          // Handle special case for "tech startup" and similar combinations
+          if (industry.toLowerCase().includes("startup") || 
+              industry.toLowerCase().includes("tech") || 
+              industry.toLowerCase().includes("software")) {
+            // Check if it's likely a company type rather than name
+            if (industry.toLowerCase().includes("startup")) {
+              // Add to tags rather than industry
+              if (!parsedFilters.TAGS) {
+                parsedFilters.TAGS = [];
+              }
+              parsedFilters.TAGS.push("startup");
+            }
+            
+            // Add appropriate industry based on keywords
+            if (industry.toLowerCase().includes("tech") || 
+                industry.toLowerCase().includes("technology")) {
+              matchedIndustries.push("Technology");
+            } else if (industry.toLowerCase().includes("software")) {
+              matchedIndustries.push("Software Development");
+            }
+            continue;
+          }
+          
           // Call the autocomplete API to validate industry
           const response = await axios.get(
             `https://api.crustdata.com/screener/linkedin_filter/autocomplete`,
@@ -683,6 +1062,37 @@ Response: {
     if (parsedFilters.REGION && Array.isArray(parsedFilters.REGION)) {
       for (const region of parsedFilters.REGION) {
         try {
+          // Enhanced handling for common locations
+          const regionLower = region.toLowerCase();
+          const directLocationMatches = {
+            'san francisco': 'San Francisco Bay Area',
+            'sf': 'San Francisco Bay Area',
+            'san fran': 'San Francisco Bay Area',
+            'silicon valley': 'San Francisco Bay Area',
+            'new york': 'New York City Metropolitan Area',
+            'nyc': 'New York City Metropolitan Area',
+            'seattle': 'Seattle Metropolitan Area',
+            'los angeles': 'Los Angeles Metropolitan Area',
+            'la': 'Los Angeles Metropolitan Area',
+            'chicago': 'Chicago Metropolitan Area',
+            'austin': 'Austin Metropolitan Area',
+            'boston': 'Boston Metropolitan Area',
+            'denver': 'Denver Metropolitan Area'
+          };
+          
+          // Check for direct location matches first
+          let matchFound = false;
+          for (const [key, value] of Object.entries(directLocationMatches)) {
+            if (regionLower.includes(key)) {
+              matchedRegions.push(value);
+              console.log(`Direct region match: "${region}" → "${value}"`);
+              matchFound = true;
+              break;
+            }
+          }
+          
+          if (matchFound) continue;
+          
           // Call the autocomplete API to validate region
           const response = await axios.get(
             `https://api.crustdata.com/screener/linkedin_filter/autocomplete`,
@@ -710,6 +1120,8 @@ Response: {
             console.log(`API matched region: "${region}" → "${matchedRegion}"`);
           } else {
             console.log(`No API match found for region: "${region}"`);
+            // Add the original region as fallback
+            matchedRegions.push(region);
           }
         } catch (error) {
           console.error(`Error validating region "${region}":`, error.message);
@@ -718,6 +1130,45 @@ Response: {
         }
       }
     }
+
+    // Extract revenue range from query text
+    const extractRevenueRange = (query) => {
+      // Regular expressions to match different formats of revenue ranges
+      // Example: "$1M to $10M" or "1M-10M" or "revenue $1M to $10M" etc.
+      const revenuePattern = /(?:revenue|worth)?\s*\$?(\d+(?:\.\d+)?)\s*(?:k|m|b|million|billion|m\b|b\b)(?:\s*(?:to|-)\s*\$?(\d+(?:\.\d+)?)\s*(?:k|m|b|million|billion|m\b|b\b))?/i;
+      
+      const match = query.match(revenuePattern);
+      if (!match) return null;
+      
+      // Extract the min and max values
+      const minStr = match[1];
+      const maxStr = match[2];
+      
+      if (!minStr) return null;
+      
+      // Determine multiplier based on the unit
+      const getMultiplier = (str) => {
+        if (!str) return 1;
+        const lowerStr = str.toLowerCase();
+        if (lowerStr.includes('b') || lowerStr.includes('billion')) return 1000;
+        if (lowerStr.includes('m') || lowerStr.includes('million')) return 1;
+        if (lowerStr.includes('k')) return 0.001;
+        return 1;
+      };
+      
+      const minMultiplier = getMultiplier(match[0]);
+      const maxMultiplier = maxStr ? getMultiplier(match[0]) : minMultiplier;
+      
+      // Convert to numbers
+      const min = parseFloat(minStr) * minMultiplier;
+      const max = maxStr ? parseFloat(maxStr) * maxMultiplier : min * 10; // Default max is 10x min if not specified
+      
+      return {
+        min,
+        max,
+        sub_filter: "USD"
+      };
+    };
 
     // Helper function to clean company names (remove domains)
     const cleanCompanyNames = (companies) => {
@@ -730,6 +1181,16 @@ Response: {
         );
       });
     };
+
+    // Extract revenue information if available
+    const queryLower = query.toLowerCase();
+    let extractedRevenue = null;
+    if (queryLower.includes('revenue') || queryLower.includes('$')) {
+      extractedRevenue = extractRevenueRange(query);
+      if (extractedRevenue) {
+        console.log("Extracted revenue range:", extractedRevenue);
+      }
+    }
 
     // Create the filtered response - only fields used in sidebar
     const filteredResponse = {
@@ -746,7 +1207,7 @@ Response: {
       // Company-specific fields
       COMPANY_HEADCOUNT: parsedFilters.COMPANY_HEADCOUNT || [],
       COMPANY_HEADCOUNT_GROWTH: parsedFilters.COMPANY_HEADCOUNT_GROWTH || null,
-      ANNUAL_REVENUE: parsedFilters.ANNUAL_REVENUE || null,
+      ANNUAL_REVENUE: extractedRevenue || parsedFilters.ANNUAL_REVENUE || null,
       DEPARTMENT_HEADCOUNT: parsedFilters.DEPARTMENT_HEADCOUNT || null,
       DEPARTMENT_HEADCOUNT_GROWTH: parsedFilters.DEPARTMENT_HEADCOUNT_GROWTH || null,
       ACCOUNT_ACTIVITIES: parsedFilters.ACCOUNT_ACTIVITIES || [],
@@ -765,7 +1226,6 @@ Response: {
 
     // Validation: Check for over-inferred filters
     const warnings = [];
-    const queryLower = query.toLowerCase(); // Define queryLower for validation
 
     // Helper function to check if industry was mentioned (including synonyms)
     const checkIndustryMention = (industry, query) => {
@@ -848,6 +1308,20 @@ Response: {
       JSON.stringify(filteredResponse, null, 2)
     );
 
+    // Add context-aware warning for company searches
+    const hasSpecificCompany = filteredResponse.current_employers_name && filteredResponse.current_employers_name.length > 0;
+    const hasJobTitle = filteredResponse.current_employers_title && filteredResponse.current_employers_title.length > 0;
+    
+    if (hasSpecificCompany && hasJobTitle) {
+      // This is a people search, but being used in company tab
+      console.log("WARNING: Query contains specific company + job title - this should be a people search");
+      filteredResponse.warning = "This query contains a specific company and job title. For better results, try searching in the People tab instead.";
+    } else if (hasSpecificCompany && !hasJobTitle) {
+      // This is a company-specific search
+      console.log("WARNING: Query contains specific company name - company search will show all companies in the region/industry");
+      filteredResponse.warning = "Company search doesn't filter by specific company names. Showing all companies in the same region/industry instead.";
+    }
+
     // Return the structured filters with matched values
     return res.json(filteredResponse);
   } catch (error) {
@@ -864,5 +1338,9 @@ Response: {
     return res.status(500).json({ error: "Server error parsing query" });
   }
 });
+
+
+
+
 
 module.exports = router;

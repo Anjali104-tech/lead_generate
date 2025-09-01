@@ -12,19 +12,38 @@ const PeopleSidebar = ({
     // Core Person Fields
     skills: false,
     regions: false,
+    name: false,
+    headline: false,
+    languages: false,
+    profileLanguage: false,
+    numConnections: false,
 
     // Experience Summary Fields
     yearsOfExperience: false,
     recentlyChangedJobs: false,
+    postedOnLinkedin: false,
+    inTheNews: false,
 
     // Current Employers Fields
     currentEmployers: false,
     currentEmployersTitle: false,
     currentEmployersSeniorityLevel: false,
     currentEmployersIndustry: false,
+    yearsAtCurrentCompany: false,
+    yearsInCurrentPosition: false,
+    currentEmployersLocation: false,
     
-    // Company Fields
+    // Past Employment
+    pastEmployers: false,
+    pastEmployersTitle: false,
+    
+    // Education
+    education: false,
+    
+    // Other
     tags: false,
+    certifications: false,
+    honors: false,
   });
 
   const toggleSection = (key) => {
@@ -333,12 +352,252 @@ const PeopleSidebar = ({
 
 
          <FilterSection
+           title="Years at Current Company"
+           isExpanded={expandedSections.yearsAtCurrentCompany}
+           onToggle={() => toggleSection("yearsAtCurrentCompany")}
+           hasActiveFilters={(sidebarFilters.years_at_current_company || []).length > 0}
+         >
+           <MultiSelectDropdown
+             options={[
+               "Less than 1 year",
+               "1 to 2 years",
+               "3 to 5 years",
+               "6 to 10 years",
+               "More than 10 years"
+             ]}
+             value={sidebarFilters.years_at_current_company || []}
+             onChange={(value) => updateFilter("years_at_current_company", value)}
+             placeholder="Select time ranges..."
+           />
+         </FilterSection>
+
+         <FilterSection
+           title="Years in Current Position"
+           isExpanded={expandedSections.yearsInCurrentPosition}
+           onToggle={() => toggleSection("yearsInCurrentPosition")}
+           hasActiveFilters={(sidebarFilters.years_in_current_position || []).length > 0}
+         >
+           <MultiSelectDropdown
+             options={[
+               "Less than 1 year",
+               "1 to 2 years",
+               "3 to 5 years",
+               "6 to 10 years",
+               "More than 10 years"
+             ]}
+             value={sidebarFilters.years_in_current_position || []}
+             onChange={(value) => updateFilter("years_in_current_position", value)}
+             placeholder="Select time ranges..."
+           />
+         </FilterSection>
+
+         <FilterSection
+           title="Past Employers"
+           isExpanded={expandedSections.pastEmployers}
+           onToggle={() => toggleSection("pastEmployers")}
+           hasActiveFilters={(sidebarFilters.past_employers_name || []).length > 0}
+         >
+           <PeopleAutocompleteDropdown
+             filterType="past_employers.name"
+             value={sidebarFilters.past_employers_name || []}
+             onChange={(value) => updateFilter("past_employers_name", value)}
+             placeholder="Search past employers..."
+           />
+         </FilterSection>
+
+         <FilterSection
+           title="Past Job Titles"
+           isExpanded={expandedSections.pastEmployersTitle}
+           onToggle={() => toggleSection("pastEmployersTitle")}
+           hasActiveFilters={(sidebarFilters.past_employers_title || []).length > 0}
+         >
+           <PeopleAutocompleteDropdown
+             filterType="past_employers.title"
+             value={sidebarFilters.past_employers_title || []}
+             onChange={(value) => updateFilter("past_employers_title", value)}
+             placeholder="Search past job titles..."
+           />
+         </FilterSection>
+         
+         <FilterSection
+           title="Education"
+           isExpanded={expandedSections.education}
+           onToggle={() => toggleSection("education")}
+           hasActiveFilters={(sidebarFilters.education_institute || []).length > 0}
+         >
+           <PeopleAutocompleteDropdown
+             filterType="education_background.institute_name"
+             value={sidebarFilters.education_institute || []}
+             onChange={(value) => updateFilter("education_institute", value)}
+             placeholder="Search schools or universities..."
+           />
+         </FilterSection>
+         
+         <FilterSection
+           title="Languages"
+           isExpanded={expandedSections.languages}
+           onToggle={() => toggleSection("languages")}
+           hasActiveFilters={(sidebarFilters.languages || []).length > 0}
+         >
+           <MultiSelectDropdown
+             options={[
+               "English", 
+               "Chinese", 
+               "Spanish", 
+               "Arabic", 
+               "Hindi", 
+               "French", 
+               "Russian", 
+               "Portuguese", 
+               "German",
+               "Japanese"
+             ]}
+             value={sidebarFilters.languages || []}
+             onChange={(value) => updateFilter("languages", value)}
+             placeholder="Select languages..."
+           />
+         </FilterSection>
+         
+         <FilterSection
+           title="Profile Language"
+           isExpanded={expandedSections.profileLanguage}
+           onToggle={() => toggleSection("profileLanguage")}
+           hasActiveFilters={(sidebarFilters.profile_language || []).length > 0}
+         >
+           <MultiSelectDropdown
+             options={[
+               "Arabic", 
+               "English", 
+               "Spanish", 
+               "Portuguese", 
+               "Chinese", 
+               "French", 
+               "Italian", 
+               "Russian", 
+               "German", 
+               "Dutch", 
+               "Turkish", 
+               "Tagalog", 
+               "Polish", 
+               "Korean", 
+               "Japanese", 
+               "Malay", 
+               "Norwegian", 
+               "Danish", 
+               "Romanian", 
+               "Swedish", 
+               "Bahasa Indonesia", 
+               "Czech"
+             ]}
+             value={sidebarFilters.profile_language || []}
+             onChange={(value) => updateFilter("profile_language", value)}
+             placeholder="Select profile language..."
+           />
+         </FilterSection>
+         
+         <FilterSection
+           title="LinkedIn Activity"
+           isExpanded={expandedSections.postedOnLinkedin}
+           onToggle={() => toggleSection("postedOnLinkedin")}
+           hasActiveFilters={sidebarFilters.posted_on_linkedin === true}
+         >
+           <div className="space-y-3">
+             <label className="flex items-center">
+               <input
+                 type="checkbox"
+                 checked={sidebarFilters.posted_on_linkedin || false}
+                 onChange={(e) =>
+                   updateFilter("posted_on_linkedin", e.target.checked)
+                 }
+                 className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+               />
+               <span className="ml-2 text-sm text-gray-700">
+                 Posted on LinkedIn (last 30 days)
+               </span>
+             </label>
+           </div>
+         </FilterSection>
+         
+         <FilterSection
+           title="In the News"
+           isExpanded={expandedSections.inTheNews}
+           onToggle={() => toggleSection("inTheNews")}
+           hasActiveFilters={sidebarFilters.in_the_news === true}
+         >
+           <div className="space-y-3">
+             <label className="flex items-center">
+               <input
+                 type="checkbox"
+                 checked={sidebarFilters.in_the_news || false}
+                 onChange={(e) =>
+                   updateFilter("in_the_news", e.target.checked)
+                 }
+                 className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+               />
+               <span className="ml-2 text-sm text-gray-700">
+                 Mentioned in news
+               </span>
+             </label>
+           </div>
+         </FilterSection>
+         
+         <FilterSection
+           title="LinkedIn Connections"
+           isExpanded={expandedSections.numConnections}
+           onToggle={() => toggleSection("numConnections")}
+           hasActiveFilters={sidebarFilters.num_connections !== undefined && sidebarFilters.num_connections !== null}
+         >
+           <div className="space-y-3">
+             <div className="text-sm font-medium text-gray-700 mb-2">
+               Minimum number of connections
+             </div>
+             <input
+               type="number"
+               placeholder="Min connections"
+               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+               value={sidebarFilters.num_connections || ""}
+               onChange={(e) =>
+                 updateFilter("num_connections", e.target.value ? parseInt(e.target.value) : undefined)
+               }
+             />
+           </div>
+         </FilterSection>
+         
+         <FilterSection
+           title="Person Name"
+           isExpanded={expandedSections.name}
+           onToggle={() => toggleSection("name")}
+           hasActiveFilters={(sidebarFilters.first_name || []).length > 0 || (sidebarFilters.last_name || []).length > 0}
+         >
+           <div className="space-y-4">
+             <div className="space-y-2">
+               <div className="text-sm font-medium text-gray-700">First Name</div>
+               <input
+                 type="text"
+                 placeholder="First name"
+                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                 value={sidebarFilters.first_name || ""}
+                 onChange={(e) => updateFilter("first_name", e.target.value)}
+               />
+             </div>
+             <div className="space-y-2">
+               <div className="text-sm font-medium text-gray-700">Last Name</div>
+               <input
+                 type="text"
+                 placeholder="Last name"
+                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                 value={sidebarFilters.last_name || ""}
+                 onChange={(e) => updateFilter("last_name", e.target.value)}
+               />
+             </div>
+           </div>
+         </FilterSection>
+
+         <FilterSection
            title="Tags"
            isExpanded={expandedSections.tags}
            onToggle={() => toggleSection("tags")}
-           hasActiveFilters={
-             (sidebarFilters.tags || []).length > 0
-           }
+           hasActiveFilters={(sidebarFilters.tags || []).length > 0}
          >
            <MultiSelectDropdown
              options={[
@@ -352,9 +611,7 @@ const PeopleSidebar = ({
                "enterprise"
              ]}
              value={sidebarFilters.tags || []}
-             onChange={(value) =>
-               updateFilter("tags", value)
-             }
+             onChange={(value) => updateFilter("tags", value)}
              placeholder="Select tags..."
            />
          </FilterSection>

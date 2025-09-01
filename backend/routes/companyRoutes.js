@@ -12,9 +12,21 @@ router.post("/find-companies", async (req, res) => {
     const { filters, page = 1 } = req.body;
     
     console.log("Company search filters:", JSON.stringify(filters, null, 2));
+    console.log("Filters type:", typeof filters);
+    console.log("Is Array:", Array.isArray(filters));
 
-    // Transform filters to Crustdata format
-    const crustdataFilters = buildCompanyFilters(filters);
+    // Check if filters are already in Crustdata format (array of filter objects)
+    let crustdataFilters;
+    if (Array.isArray(filters)) {
+      // Filters are already in Crustdata format
+      console.log("Filters are already in Crustdata format");
+      crustdataFilters = filters;
+    } else {
+      // Transform filters to Crustdata format
+      console.log("Transforming filters to Crustdata format...");
+      crustdataFilters = await buildCompanyFilters(filters);
+      console.log("Transformed filters:", JSON.stringify(crustdataFilters, null, 2));
+    }
 
     // Ensure we have at least one filter
     if (crustdataFilters.length === 0) {
@@ -29,10 +41,19 @@ router.post("/find-companies", async (req, res) => {
     // Prepare request payload for Crustdata Company Search API
     const requestPayload = {
       filters: crustdataFilters,
-      page: Math.min(Math.max(page, 1), 65) // Ensure page is between 1-65
+      page: Math.min(Math.max(page, 1), 65), // Ensure page is between 1-65
+      limit: 25 // Add explicit limit parameter
     };
 
     console.log("Crustdata Company Search API request payload:", JSON.stringify(requestPayload, null, 2));
+    console.log("Sending to Crustdata API:", {
+      url: 'https://api.crustdata.com/screener/company/search',
+      payload: requestPayload,
+      headers: {
+        'Authorization': `Token ${config.crustdataApiKey}`,
+        'Content-Type': 'application/json'
+      }
+    });
 
     // Call Crustdata Company Search API
     const response = await axios.post('https://api.crustdata.com/screener/company/search', requestPayload, {
@@ -44,10 +65,19 @@ router.post("/find-companies", async (req, res) => {
     });
 
     console.log("Crustdata Company Search API response received");
+    console.log("Full API response:", JSON.stringify(response.data, null, 2));
 
     // Check if we got any companies
     const companies = response.data.companies || [];
     const totalCount = response.data.total_display_count || 0;
+    
+    console.log("Pagination debug:", {
+      requestedPage: page,
+      companiesReturned: companies.length,
+      totalCount: totalCount,
+      hasNextPage: response.data.next_page || response.data.has_next || false,
+      hasPreviousPage: response.data.previous_page || response.data.has_previous || false
+    });
     
     if (companies.length === 0) {
       return res.json({
@@ -62,7 +92,12 @@ router.post("/find-companies", async (req, res) => {
     res.json({
       success: true,
       companies: companies,
-      total_display_count: totalCount
+      total_display_count: totalCount,
+      current_page: page,
+      has_next_page: response.data.next_page || response.data.has_next || false,
+      has_previous_page: response.data.previous_page || response.data.has_previous || false,
+      next_page: response.data.next_page || null,
+      previous_page: response.data.previous_page || null
     });
 
   } catch (error) {
@@ -175,7 +210,7 @@ router.post("/find-companies", async (req, res) => {
 /**
  * Build Crustdata API filters for company search using the correct format
  */
-function buildCompanyFilters(filters) {
+async function buildCompanyFilters(filters) {
   console.log('Building company filters with input:', JSON.stringify(filters, null, 2));
   
   const crustdataFilters = [];
@@ -223,19 +258,91 @@ function buildCompanyFilters(filters) {
 
   // Map filters to Crustdata Company Search API format
   
-  // COMPANY_HEADCOUNT - Text filter
+  // COMPANY_HEADCOUNT - Text filter with proper mapping
   if (filters.company_size && filters.company_size.length > 0) {
-    addTextFilter("COMPANY_HEADCOUNT", "in", filters.company_size);
+    // Map common company size names to Crustdata API format
+    const sizeMapping = {
+      "1-10": "1-10",
+      "11-50": "11-50",
+      "51-200": "51-200",
+      "201-500": "201-500",
+      "501-1,000": "501-1,000",
+      "1,001-5,000": "1,001-5,000",
+      "5,001-10,000": "5,001-10,000",
+      "10,001+": "10,001+",
+      "startups": ["1-10", "11-50", "51-200"],
+      "large companies": ["1,001-5,000", "5,001-10,000", "10,001+"]
+    };
+    
+    const mappedSizes = [];
+    filters.company_size.forEach(size => {
+      if (sizeMapping[size]) {
+        if (Array.isArray(sizeMapping[size])) {
+          mappedSizes.push(...sizeMapping[size]);
+        } else {
+          mappedSizes.push(sizeMapping[size]);
+        }
+      } else {
+        mappedSizes.push(size);
+      }
+    });
+    
+    console.log("Company size mapping:", filters.company_size, "->", mappedSizes);
+    addTextFilter("COMPANY_HEADCOUNT", "in", mappedSizes);
   }
   
-  // REGION - Text filter
+  // REGION - Text filter with proper mapping
   if (filters.region && filters.region.length > 0) {
-    addTextFilter("REGION", "in", filters.region);
+    // Map common region names to Crustdata API format
+    const regionMapping = {
+      "San Francisco Bay Area": "San Francisco Bay Area",
+      "New York City Metropolitan Area": "New York City Metropolitan Area",
+      "Seattle Metropolitan Area": "Seattle Metropolitan Area",
+      "Los Angeles Metropolitan Area": "Los Angeles Metropolitan Area",
+      "Chicago Metropolitan Area": "Chicago Metropolitan Area",
+      "Boston Metropolitan Area": "Boston Metropolitan Area",
+      "Austin Metropolitan Area": "Austin Metropolitan Area",
+      "Denver Metropolitan Area": "Denver Metropolitan Area",
+      "Atlanta Metropolitan Area": "Atlanta Metropolitan Area",
+      "Dallas-Fort Worth Metropolitan Area": "Dallas-Fort Worth Metropolitan Area",
+      "California": "California",
+      "New York": "New York",
+      "Texas": "Texas",
+      "Washington": "Washington"
+    };
+    
+    const mappedRegions = filters.region.map(region => {
+      return regionMapping[region] || region;
+    });
+    
+    console.log("Region mapping:", filters.region, "->", mappedRegions);
+    addTextFilter("REGION", "in", mappedRegions);
   }
   
-  // INDUSTRY - Text filter
+  // INDUSTRY - Text filter with proper mapping
   if (filters.industry && filters.industry.length > 0) {
-    addTextFilter("INDUSTRY", "in", filters.industry);
+    console.log("Processing industry filters:", filters.industry);
+    // Map common industry names to Crustdata API format (corrected)
+    const industryMapping = {
+      "Technology": "Technology, Information and Internet",
+      "Software Development": "Software Development",
+      "Fintech": "Financial Services",
+      "Healthcare": "Hospital & Health Care",
+      "E-commerce": "Retail",
+      "B2B": "Software Development",
+      "SaaS": "Software Development",
+      "AI/ML": "Software Development",
+      "Artificial Intelligence": "Software Development"
+    };
+    
+    const mappedIndustries = filters.industry.map(industry => {
+      const mapped = industryMapping[industry] || industry;
+      console.log(`Industry mapping: "${industry}" -> "${mapped}"`);
+      return mapped;
+    });
+    
+    console.log("Industry mapping:", filters.industry, "->", mappedIndustries);
+    addTextFilter("INDUSTRY", "in", mappedIndustries);
   }
   
   // ANNUAL_REVENUE - Range filter
